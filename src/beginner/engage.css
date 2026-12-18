@@ -476,3 +476,10 @@ html,body.beginner{touch-action:pan-x pan-y}
 }
 /* a scorer who has left the league keeps his goals in the list and says where he went */
 .bleader.gone{opacity:.72}.bleader .bleft{color:#fbbf24}
+
+/* ---- the match you play: its way in, above the two buttons before the whistle ---- */
+.bself-row{margin:14px 0 4px;padding:12px;border-radius:16px;border:1px solid rgba(0,255,157,.35);background:linear-gradient(180deg,rgba(0,255,157,.10),rgba(0,255,157,.03));text-align:center}
+.bself-row .bbtn{margin:0 0 8px;width:100%;min-height:50px;border-color:#00FF9D;color:#eafff6;font-size:17px;white-space:nowrap}
+.bself-row small{display:block;color:#b9c6e0;font-size:13px;line-height:1.45}
+.bself-new{display:inline-block;margin-inline-end:8px;padding:0 8px;border-radius:999px;background:#00FF9D;color:#04211a;font-size:12px;font-weight:900;line-height:1.7;vertical-align:middle}
+body.bself-on{overflow:hidden}body.bself-on .bnav{display:none}

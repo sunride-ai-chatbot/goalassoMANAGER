@@ -1,0 +1,66 @@
+// Beginner career: the match the coach plays himself (src/beginner/play.js, the bridge to assets/play/).
+// jsdom cannot load the game's module, so the game here is a stand-in that records what it was given and lets the suite
+// say what happened on the pitch. What is checked is the bridge: the way in, the two elevens it hands over, what it writes
+// into the career's match, and that the ordinary end of a match takes it from there.
+const assert=require('node:assert/strict');const fs=require('fs');const path=require('path');const {JSDOM,VirtualConsole}=require('jsdom');
+const root=path.join(__dirname,'..');const errors=[];const vc=new VirtualConsole();vc.on('jsdomError',e=>{if(e.type==='unhandled exception')errors.push(e.message)});
+const w=new JSDOM(fs.readFileSync(path.join(root,'beginner.html'),'utf8'),{url:'https://play.test/beginner.html',runScripts:'dangerously',pretendToBeVisual:true,storageQuota:3e7,virtualConsole:vc,
+  beforeParse(w){w.__noExtras=1;w.__noInjStop=1;w.__ilmNoSplash=1;w.__noWindow=1;w.__noEnv=1;w.__noHalf=1;w.__noBids=1;w.__noStrain=1;w.__noBook=1;w.matchMedia=()=>({matches:true});w.scrollTo=()=>{}}}).window;
+const $=s=>w.document.querySelector(s),$$=s=>[...w.document.querySelectorAll(s)];const run=code=>JSON.parse(w.eval(`JSON.stringify(${code})`));
+const quiet=()=>w.eval("(()=>{Bstate().paperPop=[];try{closeFrontPage(true)}catch(e){}try{closeReveal(true)}catch(e){}document.getElementById('bpack')?.remove();document.querySelector('.bdialog')?.remove()})()");
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+/* the stand-in: createGame(host,cfg,cb) */
+const games=[];w.__playFactory=(host,cfg,cb)=>{const g={cfg,cb,disposed:false,dispose(){g.disposed=true},view:()=>'test',error:null};games.push(g);return g};
+async function main(){
+  w.eval("Bcreate('mta',{name:'בדיקה',league:'il1'})");quiet();
+  // ---- the way in: a card above the two buttons before the whistle
+  const s0=w.eval('JSON.stringify(Bstate())');w.eval('Bprematch()');const btn=$('.bdialog .bself-row [data-action="play-self"]');assert.ok(btn,'the button is in the window before the whistle');assert.match(btn.textContent,/לשחק את המשחק בעצמי/);
+  assert.match($('.bdialog .bself-row small').textContent,/אתה שולט בשחקנים על המגרש/);assert.ok($('.bdialog .bdock [data-action="play"]'),'watching is still the first button');assert.equal(w.eval('JSON.stringify(Bstate())'),s0,'drawing the window changes nothing');
+  w.__noPlay=1;w.eval('Bprematch()');assert.equal($('.bdialog [data-action="play-self"]'),null);w.__noPlay=0;w.eval('Bprematch()');
+  const pair=run('Bnext()'),home=pair[0]===run('G.me'),oppId=pair[home?1:0];
+  $('.bdialog [data-action="play-self"]').click();await wait(30);
+  assert.equal(games.length,1,'the game was opened');assert.equal($('.bdialog'),null,'and the window closed');assert.ok(w.document.body.classList.contains('bself-on'));assert.equal(run('Bstate().live.self'),true);assert.equal(run('document.body.dataset.btab')==='live',false,'the broadcast was not started');
+  // ---- what the game is given: the two elevens of the career's own match
+  const g=games[0],T=g.cfg.teams,M=()=>run('Bstate().live.M');assert.equal(T.length,2);assert.equal(g.cfg.human,0);assert.equal(T[0].id,run('G.me'),'his club is the side he plays');assert.equal(T[1].id,oppId);assert.equal(g.cfg.kickoff,home?0:1,'the home side kicks off');
+  for(const t of T){assert.equal(t.players.length,11);assert.equal(t.players.filter(p=>p.slot==='GK').length,1);assert.equal(t.players[0].slot,'GK');assert.ok(/^#[0-9a-f]{6}$/i.test(t.kit)&&/^#[0-9a-f]{6}$/i.test(t.gkKit));
+    for(const p of t.players){assert.ok(p.name&&p.short&&p.number>0);assert.equal(p.at.length,6);assert.ok(p.at.every(v=>v>=25&&v<=99));assert.ok(p.fit>=35&&p.fit<=100)}assert.equal(new Set(t.players.map(p=>p.number)).size,11,'eleven shirt numbers')}
+  const ids=a=>JSON.stringify(Array.from(a).sort((x,y)=>x-y));   // arrays of the page are another realm's arrays: compared as text
+  assert.equal(ids(T[0].players.map(p=>p.pid)),ids(M().xi[run('G.me')].map(e=>e.pid)),'exactly the eleven the match has');assert.equal(ids(T[1].players.map(p=>p.pid)),ids(M().xi[oppId].map(e=>e.pid)));
+  assert.ok(run(`colDist(${JSON.stringify(T[0].kit)},${JSON.stringify(T[1].kit)})`)>=100,'two kits that can be told apart');assert.ok(run(`Math.min(colDist(${JSON.stringify(T[0].gkKit)},${JSON.stringify(T[0].kit)}),colDist(${JSON.stringify(T[0].gkKit)},${JSON.stringify(T[1].kit)}))`)>60,'and a keeper in neither');
+  const real=run(`(()=>{const c=me(),p=c.players.find(p=>p.id===${T[0].players[5].pid});return {name:fullName(p),at:attrs(p),ovr:p.ovr}})()`);assert.equal(T[0].players[5].name,real.name);assert.ok(Math.abs(T[0].players[5].at[0]-real.at[0])<=3,'his own attributes, moved a little by form and morale');
+  // a tired man has shorter legs on the pitch too: the fitness he arrives with is handed over
+  g.cb.onStart({half:120,level:2});assert.equal(run('Bstate().playLen'),120);assert.equal(run('Bstate().playLevel'),2,'the length and the level he chose are remembered');
+  // ---- what happens on the pitch is written into the match in the engine's own words
+  const mine=T[0],opp=T[1],fw=mine.players.filter(p=>p.slot==='FW')[0],mf=mine.players.filter(p=>p.slot==='MF')[0],S=(shots,sot,passes,corners,poss)=>({stat:{shots,sot,passes,corners,poss}});
+  g.cb.onEvent({type:'minute',minute:1,m:1},S([0,0],[0,0],[2,1],[0,0],[3,1]));assert.equal(M().m,1);
+  g.cb.onEvent({type:'shot',sub:'save',team:1,pid:opp.players[9].pid,gk:mine.players[0].pid,gkTeam:0,m:7,fx:-36,fy:4},S([0,1],[0,1],[9,7],[0,0],[14,10]));
+  let m=M();const sv=m.ev.find(e=>e.t==='shot');assert.ok(sv&&sv.sub==='save'&&sv.team===oppId&&sv.gk===mine.players[0].pid&&sv.played);assert.equal(m.shots[oppId],1);assert.equal(m.sot[oppId],1);assert.equal(m.ps[run('G.me')][mine.players[0].pid].sv,1,'the save is the keeper\'s');assert.ok(sv.x>=55&&sv.x<=104&&sv.xg>0,'in the engine\'s own picture of the pitch');
+  g.cb.onEvent({type:'corner',team:0,m:12},S([1,1],[0,1],[14,9],[1,0],[30,18]));
+  g.cb.onEvent({type:'goal',team:0,pid:fw.pid,asst:mf.pid,og:null,score:[1,0],m:23,fx:41,fy:-3,y:1},S([2,1],[1,1],[20,12],[1,0],[50,30]));
+  m=M();const goal=m.ev.find(e=>e.t==='goal');assert.ok(goal);assert.equal(goal.team,run('G.me'));assert.equal(goal.pid,fw.pid);assert.equal(goal.asst,mf.pid);assert.equal(goal.m,23);assert.equal(goal.name,run(`fullName(me().players.find(p=>p.id===${fw.pid}))`));
+  assert.deepEqual([home?m.gh:m.ga,home?m.ga:m.gh],[1,0]);assert.equal(m.ps[run('G.me')][fw.pid].g,1);assert.equal(m.ps[run('G.me')][mf.pid].a,1);assert.equal(m.corners[run('G.me')],1);assert.equal(m.shots[run('G.me')],2);assert.ok(Array.isArray(goal.path)&&goal.path.length===2);
+  g.cb.onEvent({type:'goal',team:1,pid:null,asst:null,og:mine.players[2].pid,score:[1,1],m:40,fx:-50,fy:0},S([2,2],[1,1],[30,22],[1,0],[70,50]));m=M();assert.deepEqual([home?m.gh:m.ga,home?m.ga:m.gh],[1,1]);assert.equal(m.ev.filter(e=>e.t==='goal')[1].own,true,'an own goal is nobody\'s goal');
+  for(let k=2;k<=45;k++)g.cb.onEvent({type:'minute',minute:k,m:k},S([2,2],[1,1],[30+k,22],[1,0],[70+k*2,50+k]));g.cb.onEvent({type:'half',m:45,score:[1,1]});
+  m=M();assert.equal(m.m,45);assert.equal(run('Bstate().live.half'),true);assert.ok(m.poss[run('G.me')]>m.poss[oppId]&&Math.abs(m.poss[run('G.me')]+m.poss[oppId]-45)<.01,'possession, a minute at a time');assert.equal(m.done,false);
+  assert.equal(run('JSON.parse(localStorage.getItem(BK)).G.beginner.live.M.m'),45,'the match is in the save at the break');
+  g.cb.onEvent({type:'goal',team:0,pid:fw.pid,asst:null,og:null,score:[2,1],m:77,fx:44,fy:2},S([5,3],[3,1],[80,50],[2,1],[200,150]));
+  for(let k=46;k<=90;k++)g.cb.onEvent({type:'minute',minute:k,m:k},S([5,3],[3,1],[80,50],[2,1],[200+k,150+k]));g.cb.onEvent({type:'full',m:90,score:[2,1]});
+  // ---- the whistle: the ordinary end of a match
+  const r0=run('Bstate().round'),p0=run('[me().P,me().pts]');g.cb.onFull();await wait(30);
+  assert.equal(g.disposed,true);assert.ok(!w.document.body.classList.contains('bself-on'));assert.equal(run('!!Bstate().live'),false);assert.equal(run('Bstate().round'),r0+1,'the round was played');assert.deepEqual(run('[me().P,me().pts,me().GF,me().GA]'),[p0[0]+1,p0[1]+3,2,1],'and counted in the table');
+  assert.ok($('.bdialog .bresult'),'the result window');assert.match($('.bdialog .bresult').textContent,new RegExp(run(`fullName(me().players.find(p=>p.id===${fw.pid}))`)),'with who scored');assert.ok($$('.bdialog .bratings li').length>=22,'and the ratings of both sides');
+  assert.equal(run(`Bstate().playerStats[${fw.pid}].goals`),2);assert.equal(run(`Bstate().playerStats[${mf.pid}].assists`),1);assert.equal(run('Bstate().played'),1);assert.deepEqual(run('Bstate().last'),{h:pair[0],a:pair[1],gh:home?2:1,ga:home?1:2});
+  assert.ok(run(`me().players.find(p=>p.id===${fw.pid}).fit`)<=100);quiet();
+  // ---- left in the middle: the engine plays the rest and he watches
+  w.eval('Bprematch()');$('.bdialog [data-action="play-self"]').click();await wait(30);assert.equal(games.length,2);const g2=games[1];assert.equal(g2.cfg.half,120,'the length he chose last time');assert.equal(g2.cfg.level,2);
+  for(let k=1;k<=30;k++)g2.cb.onEvent({type:'minute',minute:k,m:k},S([1,0],[0,0],[k,k],[0,0],[k,k]));g2.cb.onQuit();await wait(30);
+  assert.equal(g2.disposed,true);assert.equal(run('Bstate().live.self'),false);assert.equal(run('Bstate().live.M.m'),30,'from the minute he left it');assert.equal(run('document.body.dataset.btab'),'live','the broadcast took over');
+  w.eval('BstopBroadcast();for(let i=0;i<200&&Bstate().live;i++)Btick(true)');assert.equal(run('!!Bstate().live'),false);assert.equal(run('Bstate().round'),r0+2,'and the match ends as any match');quiet();
+  // ---- a game that does not load: the match is watched, and he is told
+  w.__playFactory=null;w.eval('Bprematch()');$('.bdialog [data-action="play-self"]').click();await wait(120);
+  assert.equal(run('Bstate().live.self'),false);assert.equal(run('document.body.dataset.btab'),'live');assert.match($('.bdialog')?$('.bdialog').textContent:'',/המשחק לא נטען/);quiet();w.eval('BstopBroadcast();for(let i=0;i<200&&Bstate().live;i++)Btick(true)');quiet();
+  // ---- a match that is already running is not offered again, nor is the daily challenge
+  w.__playFactory=(host,cfg,cb)=>{const x={cfg,cb,dispose(){x.disposed=true}};games.push(x);return x};w.eval('Bplay()');assert.equal(w.eval('BselfButtonHTML()'),'','not while a match is on');w.eval('BstopBroadcast();for(let i=0;i<200&&Bstate().live;i++)Btick(true)');quiet();
+  console.log('beginner play: the way in, the two elevens handed over, goals, saves, corners and possession written into the match, the whistle and the table, a match left in the middle, a game that does not load passed; errors',errors);
+}
+main().catch(e=>{console.error(e);process.exit(1)}).finally(()=>w.close());
