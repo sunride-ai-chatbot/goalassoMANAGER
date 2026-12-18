@@ -13,10 +13,12 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const games=[];w.__playFactory=(host,cfg,cb)=>{const g={cfg,cb,disposed:false,dispose(){g.disposed=true},view:()=>'test',error:null};games.push(g);return g};
 async function main(){
   w.eval("Bcreate('mta',{name:'בדיקה',league:'il1'})");quiet();
-  // ---- the way in: a card above the two buttons before the whistle
-  const s0=w.eval('JSON.stringify(Bstate())');w.eval('Bprematch()');const btn=$('.bdialog .bself-row [data-action="play-self"]');assert.ok(btn,'the button is in the window before the whistle');assert.match(btn.textContent,/לשחק את המשחק בעצמי/);
-  assert.match($('.bdialog .bself-row small').textContent,/אתה שולט בשחקנים על המגרש/);assert.ok($('.bdialog .bdock [data-action="play"]'),'watching is still the first button');assert.equal(w.eval('JSON.stringify(Bstate())'),s0,'drawing the window changes nothing');
-  w.__noPlay=1;w.eval('Bprematch()');assert.equal($('.bdialog [data-action="play-self"]'),null);w.__noPlay=0;w.eval('Bprematch()');
+  // ---- the way in: "משחק חי", beside the whistle in the bar at the foot of the window (it was a card of its own above the bar)
+  const s0=w.eval('JSON.stringify(Bstate())');w.eval('Bprematch()');const btn=$('.bdialog .bdock [data-action="play-self"]');assert.ok(btn,'the button is in the bar before the whistle');assert.match(btn.textContent,/משחק חי/);assert.match(btn.getAttribute('aria-label'),/לשחק את המשחק בעצמך/);
+  assert.equal($$('.bdialog .bdock .bbtn').map(x=>x.dataset.action).join(),'play,play-self,edit-lineup','the whistle, the live match, the line-up');assert.ok($('.bdialog .bdock').classList.contains('three'));assert.equal($('.bdialog .bself-row'),null,'no card of its own any more');
+  assert.equal($('.bdialog .bdock [data-action="edit-lineup"]').getAttribute('aria-label'),'עריכת ההרכב');assert.equal(w.eval('JSON.stringify(Bstate())'),s0,'drawing the window changes nothing');
+  { const css=fs.readFileSync(path.join(root,'beginner.html'),'utf8');assert.match(css,/\.bdialog \.bdock\.three \.bbtn\.primary\{flex:1\.3 1 0;font-size:14\.5px/,'the whistle is no longer the whole bar');assert.match(css,/\.bdock\.three \.bbtn\.bself-btn\{[^}]*border:2px solid #00FF9D/) }
+  w.__noPlay=1;w.eval('Bprematch()');assert.equal($('.bdialog [data-action="play-self"]'),null);assert.equal($$('.bdialog .bdock .bbtn').map(x=>x.dataset.action).join(),'play,edit-lineup');assert.match($('.bdialog .bdock [data-action="edit-lineup"]').textContent,/עריכת ההרכב/,'two buttons keep the long name');w.__noPlay=0;w.eval('Bprematch()');
   const pair=run('Bnext()'),home=pair[0]===run('G.me'),oppId=pair[home?1:0];
   $('.bdialog [data-action="play-self"]').click();await wait(30);
   assert.equal(games.length,1,'the game was opened');assert.equal($('.bdialog'),null,'and the window closed');assert.ok(w.document.body.classList.contains('bself-on'));assert.equal(run('Bstate().live.self'),true);assert.equal(run('document.body.dataset.btab')==='live',false,'the broadcast was not started');
@@ -27,9 +29,19 @@ async function main(){
   const ids=a=>JSON.stringify(Array.from(a).sort((x,y)=>x-y));   // arrays of the page are another realm's arrays: compared as text
   assert.equal(ids(T[0].players.map(p=>p.pid)),ids(M().xi[run('G.me')].map(e=>e.pid)),'exactly the eleven the match has');assert.equal(ids(T[1].players.map(p=>p.pid)),ids(M().xi[oppId].map(e=>e.pid)));
   assert.ok(run(`colDist(${JSON.stringify(T[0].kit)},${JSON.stringify(T[1].kit)})`)>=100,'two kits that can be told apart');assert.ok(run(`Math.min(colDist(${JSON.stringify(T[0].gkKit)},${JSON.stringify(T[0].kit)}),colDist(${JSON.stringify(T[0].gkKit)},${JSON.stringify(T[1].kit)}))`)>60,'and a keeper in neither');
-  const real=run(`(()=>{const c=me(),p=c.players.find(p=>p.id===${T[0].players[5].pid});return {name:fullName(p),at:attrs(p),ovr:p.ovr}})()`);assert.equal(T[0].players[5].name,real.name);assert.ok(Math.abs(T[0].players[5].at[0]-real.at[0])<=3,'his own attributes, moved a little by form and morale');
+  const real=run(`(()=>{const c=me(),p=c.players.find(p=>p.id===${T[0].players[5].pid});return {name:fullName(p),at:attrs(p),ovr:p.ovr}})()`);assert.equal(T[0].players[5].name,real.name);assert.ok(Math.abs(T[0].players[5].at[0]-real.at[0])<=3+Math.abs(Math.round(g.cfg.gap*.25)),'his own attributes, moved a little by form and morale and by the half of the gap that is taken out');
+  // ---- nobody chooses a level: how hard it is follows the two elevens
+  assert.equal(g.cfg.level,undefined,'no level is handed over');assert.equal(g.cfg.pace,.9);assert.ok(g.cfg.assist>=.45&&g.cfg.assist<=.95,'help for the hands: '+g.cfg.assist);assert.ok(g.cfg.vs.includes(run(`club(${JSON.stringify(oppId)}).name`)),'the panel says who the opponent is');assert.match(g.cfg.vs,/אין רמה לבחור: הקושי הוא היריבה/);
+  { const mk=(lvl,name)=>({name,lvl,players:Array.from({length:11},(_,i)=>({at:[lvl,lvl,lvl,lvl,lvl,lvl]}))}),L=(a,b)=>{w.__a=mk(a,'אנחנו');w.__b=mk(b,'הם');const r=run('BselfLevel(__a,__b)');return {r,a:run('__a.players[3].at[0]'),b:run('__b.players[3].at[0]')}};
+    const eq=L(64,64),weak=L(64,52),bitWeak=L(64,60),strong=L(64,76),bitStrong=L(64,68),low=L(50,50),top=L(78,78);
+    assert.equal(eq.r.assist,.68);assert.deepEqual([eq.a,eq.b],[64,64]);assert.match(eq.r.vs,/הם ברמה שלכם/);
+    assert.ok(weak.r.assist>bitWeak.r.assist&&bitWeak.r.assist>eq.r.assist&&eq.r.assist>bitStrong.r.assist&&bitStrong.r.assist>strong.r.assist,'the weaker the opponent, the more help: '+[weak,bitWeak,eq,bitStrong,strong].map(x=>x.r.assist));
+    assert.ok(low.r.assist>eq.r.assist&&eq.r.assist>top.r.assist,'and a weaker league is easier than a stronger one at the same gap: '+[low.r.assist,eq.r.assist,top.r.assist]);
+    assert.match(weak.r.vs,/הם חלשה מכם<\/b> · יהיה קל יותר מהרגיל/);assert.match(bitWeak.r.vs,/קצת יותר חלשה מכם/);assert.match(bitStrong.r.vs,/קצת יותר חזקה מכם/);assert.match(strong.r.vs,/הם חזקה מכם<\/b> · יהיה קשה יותר מהרגיל/);
+    assert.deepEqual([weak.a,weak.b],[61,55],'half of the gap between the two elevens is taken out before they go on');assert.deepEqual([strong.a,strong.b],[67,73]);assert.equal(weak.r.gap,-12);
+    for(const x of [weak,strong,low,top])assert.ok(x.r.assist>=.45&&x.r.assist<=.95) }
   // a tired man has shorter legs on the pitch too: the fitness he arrives with is handed over
-  g.cb.onStart({half:120,level:2});assert.equal(run('Bstate().playLen'),120);assert.equal(run('Bstate().playLevel'),2,'the length and the level he chose are remembered');
+  w.eval('Bstate().playLevel=2');g.cb.onStart({half:120});assert.equal(run('Bstate().playLen'),120,'the length he chose is remembered');assert.equal(run('Bstate().playLevel===undefined'),true,'and a level saved by an older build is dropped');
   // ---- what happens on the pitch is written into the match in the engine's own words
   const mine=T[0],opp=T[1],fw=mine.players.filter(p=>p.slot==='FW')[0],mf=mine.players.filter(p=>p.slot==='MF')[0],S=(shots,sot,passes,corners,poss)=>({stat:{shots,sot,passes,corners,poss}});
   g.cb.onEvent({type:'minute',minute:1,m:1},S([0,0],[0,0],[2,1],[0,0],[3,1]));assert.equal(M().m,1);
@@ -52,7 +64,7 @@ async function main(){
   assert.equal(run(`Bstate().playerStats[${fw.pid}].goals`),2);assert.equal(run(`Bstate().playerStats[${mf.pid}].assists`),1);assert.equal(run('Bstate().played'),1);assert.deepEqual(run('Bstate().last'),{h:pair[0],a:pair[1],gh:home?2:1,ga:home?1:2});
   assert.ok(run(`me().players.find(p=>p.id===${fw.pid}).fit`)<=100);quiet();
   // ---- left in the middle: the engine plays the rest and he watches
-  w.eval('Bprematch()');$('.bdialog [data-action="play-self"]').click();await wait(30);assert.equal(games.length,2);const g2=games[1];assert.equal(g2.cfg.half,120,'the length he chose last time');assert.equal(g2.cfg.level,2);
+  w.eval('Bprematch()');$('.bdialog [data-action="play-self"]').click();await wait(30);assert.equal(games.length,2);const g2=games[1];assert.equal(g2.cfg.half,120,'the length he chose last time');assert.equal(g2.cfg.level,undefined);
   for(let k=1;k<=30;k++)g2.cb.onEvent({type:'minute',minute:k,m:k},S([1,0],[0,0],[k,k],[0,0],[k,k]));g2.cb.onQuit();await wait(30);
   assert.equal(g2.disposed,true);assert.equal(run('Bstate().live.self'),false);assert.equal(run('Bstate().live.M.m'),30,'from the minute he left it');assert.equal(run('document.body.dataset.btab'),'live','the broadcast took over');
   w.eval('BstopBroadcast();for(let i=0;i<200&&Bstate().live;i++)Btick(true)');assert.equal(run('!!Bstate().live'),false);assert.equal(run('Bstate().round'),r0+2,'and the match ends as any match');quiet();

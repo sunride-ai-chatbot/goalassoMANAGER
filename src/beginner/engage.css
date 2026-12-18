@@ -478,8 +478,11 @@ html,body.beginner{touch-action:pan-x pan-y}
 .bleader.gone{opacity:.72}.bleader .bleft{color:#fbbf24}
 
 /* ---- the match you play: its way in, above the two buttons before the whistle ---- */
-.bself-row{margin:14px 0 4px;padding:12px;border-radius:16px;border:1px solid rgba(0,255,157,.35);background:linear-gradient(180deg,rgba(0,255,157,.10),rgba(0,255,157,.03));text-align:center}
-.bself-row .bbtn{margin:0 0 8px;width:100%;min-height:50px;border-color:#00FF9D;color:#eafff6;font-size:17px;white-space:nowrap}
-.bself-row small{display:block;color:#b9c6e0;font-size:13px;line-height:1.45}
-.bself-new{display:inline-block;margin-inline-end:8px;padding:0 8px;border-radius:999px;background:#00FF9D;color:#04211a;font-size:12px;font-weight:900;line-height:1.7;vertical-align:middle}
+/* three ways on at the foot of the window before a match: the whistle is no longer the whole bar, "משחק חי" stands beside it in the game's green, the line-up is the small one */
+.bdialog .bdock.three{gap:8px}.bdialog .bdock.three .bbtn{min-height:52px;min-width:0}
+.bdialog .bdock.three .bbtn.primary{flex:1.3 1 0;font-size:14.5px;padding-inline:6px}
+.bdialog .bdock.three .bbtn.bself-btn{flex:1 1 0;display:inline-flex;align-items:center;justify-content:center;gap:6px;font-size:16px;font-weight:900;padding-inline:8px;border:2px solid #00FF9D;color:#00FF9D;background:rgba(0,255,157,.10);box-shadow:0 0 14px rgba(0,255,157,.18)}
+.bdialog .bdock.three .bbtn.bself-btn svg{flex:none}
+.bdialog .bdock.three .bbtn.secondary:not(.bself-btn){flex:0 0 auto;font-size:14px;padding-inline:14px}
+@media(max-width:380px){.bdialog .bdock.three{gap:6px}.bdialog .bdock.three .bbtn.primary,.bdialog .bdock.three .bbtn.bself-btn{font-size:14px;padding-inline:6px}.bdialog .bdock.three .bbtn.bself-btn svg{width:15px;height:15px}.bdialog .bdock.three .bbtn.secondary:not(.bself-btn){font-size:12.5px;padding-inline:8px}}
 body.bself-on{overflow:hidden}body.bself-on .bnav{display:none}

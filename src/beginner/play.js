@@ -11,14 +11,25 @@
 let Bself=null;
 const BSELF_GK=['#f2c230','#29a985','#ff7a1a','#b388ff','#e9edf2'];
 function BselfTeam(M,c,kit){const order={GK:0,DF:1,MF:2,FW:3},rows=xiPlayers(M,c).sort((x,y)=>order[x.e.slot||x.p.pos]-order[y.e.slot||y.p.pos]);
-  return {id:c.id,name:c.name,short:c.short||c.name,kit:kit.fill,trim:kit.stroke,k:1,players:rows.map(({p,e},i)=>{const slot=e.slot||p.pos;
+  let lvl=0;const out={id:c.id,name:c.name,short:c.short||c.name,kit:kit.fill,trim:kit.stroke,k:1,players:rows.map(({p,e},i)=>{const slot=e.slot||p.pos;
     /* the six numbers the game already shows for him, moved by what moves him in any match: form and morale, and a place that is not his */
-    let d=0;try{d=effOvr(Object.assign({},p,{fit:100}))-p.ovr}catch(err){}if(slot!==p.pos&&slot!=='GK'&&p.pos!=='GK')d-=4;if((slot==='GK')!==(p.pos==='GK'))d-=18;
-    return {pid:p.id,slot,name:fullName(p),short:p.last||p.first||fullName(p),number:p.no||i+1,fit:p.fit==null?100:p.fit,at:(slot==='GK'&&p.pos!=='GK'?[40,40,40,p.ovr-10,55,60]:attrs(p)).map(v=>clamp(Math.round(v+d),25,99))}})}}
+    let d=0;try{d=effOvr(Object.assign({},p,{fit:100}))-p.ovr}catch(err){}if(slot!==p.pos&&slot!=='GK'&&p.pos!=='GK')d-=4;if((slot==='GK')!==(p.pos==='GK'))d-=18;lvl+=p.ovr+d;
+    return {pid:p.id,slot,name:fullName(p),short:p.last||p.first||fullName(p),number:p.no||i+1,fit:p.fit==null?100:p.fit,at:(slot==='GK'&&p.pos!=='GK'?[40,40,40,p.ovr-10,55,60]:attrs(p)).map(v=>clamp(Math.round(v+d),25,99))}})};out.lvl=lvl/Math.max(1,rows.length);return out}
+/* How hard a played match is. Nobody chooses a level: it follows the two elevens, as a watched match does.
+   — The pitch is steeper than the engine: two computers four rating points apart end like the engine's eight (the better side
+     wins six in ten and loses one), and eight apart is a walk-over. So half of the gap between the two elevens is taken out
+     before they go on (each side moved a quarter of it toward the other); the level of the match itself stays, so a lower
+     league is slower and easier to play in than a higher one.
+   — The help his hands get (assist, see assets/play/sim.js) is .7 against an eleven of his own level in the middle of the top
+     division: measured with a stand-in for a beginner's thumb that is 43 wins, 33 draws and 23 defeats in a hundred, with six
+     tenths of the match in the other half. It grows against a weaker opponent and in a weaker league, and shrinks the other way. */
+function BselfLevel(a,b){const gap=b.lvl-a.lvl,sh=Math.round(gap*.25),mv=(t,d)=>{for(const p of t.players)p.at=p.at.map(v=>clamp(v+d,25,99))};if(sh){mv(a,sh);mv(b,-sh)}
+  const how=gap>=6?'חזקה מכם</b> · יהיה קשה יותר מהרגיל':gap>=3?'קצת יותר חזקה מכם</b>':gap>-3?'ברמה שלכם</b>':gap>-6?'קצת יותר חלשה מכם</b>':'חלשה מכם</b> · יהיה קל יותר מהרגיל';
+  return {gap:+gap.toFixed(1),assist:+clamp(.7-(b.lvl-62)*.008-gap*.01,.45,.95).toFixed(2),vs:`<b>${esc(b.name)} ${how}<br>אין רמה לבחור: הקושי הוא היריבה.`}}
 function BselfConfig(M){const mine=me(),home=M.h===mine.id,opp=club(home?M.a:M.h),cols=matchColors(club(M.h),club(M.a));ensureNumbers(mine);ensureNumbers(opp);
   const a=BselfTeam(M,mine,home?cols.h:cols.a),b=BselfTeam(M,opp,home?cols.a:cols.h),far=c=>Math.min(colDist(c,a.kit),colDist(c,b.kit));
-  const gks=BSELF_GK.slice().sort((x,y)=>far(y)-far(x));a.gkKit=gks[0];b.gkKit=gks[1];
-  return {teams:[a,b],human:0,half:Bstate().playLen||180,level:Bstate().playLevel==null?1:Bstate().playLevel,kickoff:home?0:1,view:window.__playView||'auto'}}
+  const gks=BSELF_GK.slice().sort((x,y)=>far(y)-far(x));a.gkKit=gks[0];b.gkKit=gks[1];const L=BselfLevel(a,b);
+  return {teams:[a,b],human:0,half:Bstate().playLen||180,assist:L.assist,gap:L.gap,vs:L.vs,pace:.9,kickoff:home?0:1,view:window.__playView||'auto'}}
 /* a spot in the engine's own picture of a pitch: 105 by 68, the shooting side always going toward x = 105 */
 const BselfSpot=(e,team)=>{const d=team===0?1:-1,x=e.fx==null?40*d:e.fx,y=e.fy==null?0:e.fy;return {x:+clamp(52.5+x*d,55,104).toFixed(1),y:+clamp(34+y*d,3,65).toFixed(1)}};
 function BselfEvent(M,e,S){const mine=me(),opp=club(M.h===mine.id?M.a:M.h),cOf=t=>t===0?mine:opp,T=Bself&&Bself._teams;
@@ -46,9 +57,11 @@ async function BselfOpen(){const b=Bstate(),live=b&&b.live;if(!live||Bself)retur
   if(!make){try{const id=document.querySelector('meta[name="goalasso-build"]')?.content||'';make=(await import('./assets/play/game.js'+(id?'?v='+id:''))).createGame}catch(e){console.warn('play',e);live.self=false;Bwrite();BbroadcastView();Bdialog(`<h2>המשחק לא נטען</h2><p>לא הצלחתי לפתוח את המגרש. המשחק ממשיך בצפייה רגילה.</p>${Bbutton('הבנתי','data-bclose')}`);return}}
   if(Bstate().live!==live)return;const cfg=BselfConfig(M);document.querySelector('.bdialog')?.remove();document.body.classList.add('bself-on');
   Bself=make(document.body,cfg,{onEvent:(e,S)=>{try{BselfEvent(M,e,S)}catch(err){console.warn('play event',err)}},
-    onStart:o=>{b.playLen=o.half;b.playLevel=o.level;Bwrite();try{CROWD.kickoff(M.att||12000)}catch(e){}try{SFX.whistle()}catch(e){}},
+    onStart:o=>{b.playLen=o.half;delete b.playLevel;Bwrite();try{CROWD.kickoff(M.att||12000)}catch(e){}try{SFX.whistle()}catch(e){}},
     onFull:()=>BselfDone(M),onQuit:()=>BselfWatch(M),onCancel:()=>BselfWatch(M)});Bself._teams=cfg.teams}
-/* the button in the window before the whistle. A daily challenge and a career's match that is already running are watched. */
+/* the button beside the whistle in the window before a match: "משחק חי", the owner's name for it. It was a card of its own above
+   the two buttons; he asked for the whistle made smaller and this put next to it. A daily challenge and a career's match that
+   is already running are watched. */
 function BselfButtonHTML(){const b=Bstate();if(!b||b.daily||b.live||window.__noPlay)return '';
-  return `<div class="bself-row">${Bbutton('<span class="bself-new">חדש</span> לשחק את המשחק בעצמי','data-action="play-self"','secondary')}<small>אתה שולט בשחקנים על המגרש, בתלת־ממד, והתוצאה נכנסת לטבלה. מחזיקים את הטלפון לרוחב.</small></div>`}
+  return Bbutton('<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M7 7h10a5 5 0 0 1 4.9 6l-.8 4a2.6 2.6 0 0 1-4.5 1.3L14.5 16h-5l-2.1 2.3A2.6 2.6 0 0 1 2.9 17l-.8-4A5 5 0 0 1 7 7Zm.2 3v1.6H5.6v1.6h1.6v1.6h1.6v-1.6h1.6v-1.6H8.8V10Zm8.3 0a1.1 1.1 0 1 0 0 2.2 1.1 1.1 0 0 0 0-2.2Zm2.2 2.3a1.1 1.1 0 1 0 0 2.2 1.1 1.1 0 0 0 0-2.2Z"/></svg> משחק חי','data-action="play-self" title="לשחק את המשחק בעצמך: אתה שולט בשחקנים על המגרש" aria-label="משחק חי: לשחק את המשחק בעצמך"','secondary bself-btn')}
 document.addEventListener('click',e=>{const el=e.target.closest&&e.target.closest('[data-action="play-self"]');if(!el||!document.body.classList.contains('beginner'))return;e.preventDefault();Bplay(true)});

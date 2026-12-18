@@ -39,7 +39,8 @@ export function createView3D(stage,teams,opts={}){
     frames++;winMs+=dt*1000;if(winMs>=2000){const fps=frames*1000/winMs;frames=0;winMs=0;api.fps=Math.round(fps);if(fps<24){if(++slow>=2){slow=0;if(level<RATIOS.length-1){level++;quality()}else if(fps<15&&opts.onSlow)opts.onSlow()}}else slow=0}}
   const api={kind:'3d',fps:null,draw,resize:()=>{quality()},
     goal(team,y){netI=team===0?1:0;netT=0;netZ=y||0;if(world.crowd)world.crowd.cheer=1},
-    screen(p){v.set(p.x,2.15,p.y).project(camera);return v.z>1?null:[(v.x*.5+.5)*W,(-v.y*.5+.5)*H]},
+    /* where a label for him goes on the screen: over his head, or (low) on the grass just under his feet */
+    screen(p,low){v.set(p.x,low?0:2.15,p.y).project(camera);return v.z>1?null:[(v.x*.5+.5)*W,(-v.y*.5+.5)*H+(low?9:0)]},
     dispose(){if(disposed)return;disposed=true;const gs=new Set(),ms=new Set(),ts=new Set();scene.traverse(o=>{if(o.geometry)gs.add(o.geometry);if(o.skeleton)o.skeleton.dispose();for(const m of (Array.isArray(o.material)?o.material:o.material?[o.material]:[])){ms.add(m);for(const x of Object.values(m))if(x&&x.isTexture)ts.add(x)}});
       ts.forEach(t=>t.dispose());gs.forEach(g=>g.dispose());ms.forEach(m=>m.dispose());renderer.dispose();cv.remove();actors.clear()}};
   cv.addEventListener('webglcontextlost',e=>{e.preventDefault();if(!disposed&&opts.onSlow)opts.onSlow()});

@@ -26,5 +26,5 @@ export function createView2D(stage,teams){
   const clamp=(v,a,b)=>v<a?a:v>b?b:v;
   return {kind:'2d',draw,resize,dispose(){disposed=true;cv.remove()},
     /* where a player is on the stage, for the name over the man the coach has */
-    screen(p){return [X(p.x),Y(p.y)-Math.max(6,sc*.95)-8]}}
+    screen(p,low){return [X(p.x),low?Y(p.y)+Math.max(6,sc*.95)+6:Y(p.y)-Math.max(6,sc*.95)-8]}}
 }
