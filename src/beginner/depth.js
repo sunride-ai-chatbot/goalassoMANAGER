@@ -67,9 +67,12 @@ function BfitFreshen(c=me()){const sw=BfitFreshList(c),b=Bstate(),mine=b&&c.id==
 /* A man the button rested comes back by himself. Without this the press was a trap: the regular sat on the bench at 100 for as long as
    the coach did not think of him, and a season in which the button was pressed before every match ended under one in which nobody was
    ever rested. Once the match he sat out is over and the days after it have passed, he takes his place back when his legs are back
-   (BFIT_WARN) — unless the coach has done something else with that place since, which is his to decide. */
+   (BFIT_WARN) — unless the coach has done something else with that place since, which is his to decide. A stand-in who was hurt or
+   sent off in the match he stood in for is not the coach's doing: the game filled the place with whoever was next (BensureXI), and the
+   regular still comes back to it. (It used to count as "the coach changed it", so about one such round in thirty the regular stayed on
+   the bench for good; tests/beginner-depth.test.js met it as a flake that blocked a deploy.) */
 function BfitReturn(){const b=Bstate(),c=me();if(!b||!c||!b.rest||!b.rest.length)return;const keep=[],back=[];
-  for(const r of b.rest){const P=c.players.find(p=>p.id===r.out);if(!P||!c.lineup||c.lineup[r.i]!==r.in||c.lineup.includes(P.id))continue;
+  for(const r of b.rest){const P=c.players.find(p=>p.id===r.out),In=c.players.find(p=>p.id===r.in),gone=!In||In.inj>0||In.susp>0;if(!P||!c.lineup||(c.lineup[r.i]!==r.in&&!gone)||c.lineup.includes(P.id))continue;
     if(P.inj||P.susp||BfitOf(P)<BFIT_WARN){keep.push(r);continue}c.lineup[r.i]=P.id;back.push(P.id)}
   b.rest=keep;return back}
 /* what tiredness takes off an eleven, in the points of the power bar: the coach's eleven as he set it, anybody else's as it will play */
