@@ -45,6 +45,8 @@ const CSS=`
 /* the whole pitch in small, because the camera shows a third of it and a pass often goes to somebody it does not show */
 .pl-radar{position:absolute;left:50%;bottom:max(6px,env(safe-area-inset-bottom));transform:translateX(-50%);width:132px;height:86px;border-radius:8px;background:rgba(5,30,18,.38);border:1px solid rgba(255,255,255,.22);opacity:.9}
 .pl-root.pl-watch .pl-b,.pl-root.pl-watch .pl-stick,.pl-root.pl-watch .pl-stam,.pl-root.pl-watch .pl-tag{display:none}
+/* a goal: the camera goes to the scorer and the controls step back for the two and a half seconds nobody steers */
+.pl-b,.pl-stick,.pl-stam,.pl-radar,.pl-tag{transition:opacity .3s}.pl-root.pl-cine .pl-b,.pl-root.pl-cine .pl-stick,.pl-root.pl-cine .pl-stam,.pl-root.pl-cine .pl-radar,.pl-root.pl-cine .pl-tag{opacity:0!important}
 .pl-turn{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);padding:4px 12px;border-radius:999px;background:rgba(5,10,26,.8);font-size:12px;color:#c9d3ea;direction:rtl;white-space:nowrap}
 @media(max-height:360px){.pl-b.shoot{width:74px;height:74px}.pl-b.pass{width:64px;height:64px;right:calc(max(22px,env(safe-area-inset-right)) + 84px)}.pl-b.run{width:58px;height:58px;bottom:calc(max(26px,env(safe-area-inset-bottom)) + 82px)}.pl-stam{bottom:calc(max(26px,env(safe-area-inset-bottom)) + 146px)}}
 `;
@@ -124,7 +126,7 @@ export function createGame(host,cfg,cb={}){
       else if(e.type==='half'){cb.onEvent&&cb.onEvent(e,S);halfPanel();continue}
       else if(e.type==='full'){cb.onEvent&&cb.onEvent(e,S);fullPanel();continue}
       cb.onEvent&&cb.onEvent(e,S)}}
-  function hud(now){$('[data-s0]').textContent=S.score[0];$('[data-s1]').textContent=S.score[1];$('[data-clock]').textContent=Math.min(90,Math.floor(S.clock/60))+'′';
+  function hud(now){root.classList.toggle('pl-cine',S.phase==='goal'&&view&&view.kind==='3d');$('[data-s0]').textContent=S.score[0];$('[data-s1]').textContent=S.score[1];$('[data-clock]').textContent=Math.min(90,Math.floor(S.clock/60))+'′';
     if(msgT&&now>msgT){msg.classList.remove('on');msgT=0}
     const c=S.ctrl>=0?S.players[S.ctrl]:null,m=hasBall()?'att':'def';if(m!==mode){mode=m;$('.pl-b.pass').textContent=m==='att'?'מסירה':'החלף';$('.pl-b.shoot').textContent=m==='att'?'בעיטה':'תיקול'}
     if(c){const key=c.team+':'+c.pid;if(key!==tagKey){tagKey=key;tag.textContent=c.short||c.name}const q=view.screen(c,true);if(q){tag.hidden=false;tag.style.transform=`translate(${q[0].toFixed(1)}px,${q[1].toFixed(1)}px) translate(-50%,0)`}else tag.hidden=true;
@@ -138,7 +140,7 @@ export function createGame(host,cfg,cb={}){
     if(disposed)return;hud(now);view.draw(S,now)}
   function start(){sim=createSim({teams:T.map(t=>({name:t.name,k:t.k||1,players:t.players})),human:cfg.human==null?0:cfg.human,half:half*pace /* a slower match is not a longer one */,seed:cfg.seed,kickoff:cfg.kickoff,assist:cfg.assist||0});S=sim.S;api.sim=sim;hide();cb.onStart&&cb.onStart({half})}
   async function boot(){layout();setView(createView2D(stage,T));
-    if(cfg.view!=='2d'){try{const gl=document.createElement('canvas').getContext('webgl2')||document.createElement('canvas').getContext('webgl');if(gl){const m=await import('./view3d.js');if(!disposed)setView(m.createView3D(stage,T,{low:matchMedia('(pointer:coarse)').matches,hint:()=>sim&&sim.hint(input),onSlow:()=>{if(!disposed&&view.kind==='3d'){setView(createView2D(stage,T));api.fellBack=true}}}))}}catch(e){api.error=String(e&&e.message||e);if(!disposed&&(!view||view.kind!=='2d'))setView(createView2D(stage,T))}}
+    if(cfg.view!=='2d'){try{const gl=document.createElement('canvas').getContext('webgl2')||document.createElement('canvas').getContext('webgl');if(gl){const m=await import('./view3d.js');if(!disposed)setView(m.createView3D(stage,T,{low:matchMedia('(pointer:coarse)').matches,level:cfg.quality|0,fixed:!!cfg.fixedQuality,hint:()=>sim&&sim.hint(input),onSlow:()=>{if(!disposed&&view.kind==='3d'){setView(createView2D(stage,T));api.fellBack=true}}}))}}catch(e){api.error=String(e&&e.message||e);if(!disposed&&(!view||view.kind!=='2d'))setView(createView2D(stage,T))}}
     api.view=()=>view.kind;if(!disposed){if(cfg.autostart){start()}else introPanel();raf=requestAnimationFrame(frame)}}
   function dispose(){if(disposed)return;disposed=true;running=false;cancelAnimationFrame(raf);ac.abort();try{view&&view.dispose()}catch(e){}root.remove()}
   const api={dispose,sim:null,fellBack:false,error:null,view:()=>view?view.kind:'',get running(){return running},get state(){return S},resume:hide,result,

@@ -1,47 +1,153 @@
-// The match you play, in the stadium the highlights already use: the same world, the same players, a camera on the
-// touchline that follows the ball. It only draws what the simulation says — nothing here decides anything.
+// The match you play, in the stadium the highlights already use: the same world and the same players, seen from a camera low
+// over the near touchline that follows the ball. It only draws what the simulation says — nothing here decides anything.
+//
+// The first version looked down from seventeen metres up and thirty-one back: a man was a ninth of the screen's height, the
+// frame was grass from edge to edge, and on a phone there were no shadows at all, so the owner saw small dolls on a green
+// sheet ("the players are small and far, they look like dolls, the pitch and the stadium are poor"). What is different now,
+// in the order it pays: the camera is nearer and lower, so a man is a seventh of the screen and the boards and the first rows
+// of the stand are in the picture; every man has the four shadows of a floodlit night under him and a cold rim of light on
+// his shoulders; he looks at the ball, stands like a footballer and runs with his feet on the ground (poseLive in actors.js);
+// the grass has grain, a cut in both directions, light pooled by the masts and lines drawn as geometry (painted into an
+// 18-pixels-a-metre texture they were a blur at this distance); the boards are lit and move; the picture is drawn at twice
+// the resolution where the phone can keep up.
 import * as T from '../demo3d/vendor/three.js';
 import {buildWorld,animateNet} from '../demo3d/world.js';
-import {makeRosterPlayer,posePlayer,makeBall} from '../demo3d/actors.js';
+import {makeRosterPlayer,poseLive,makeBall} from '../demo3d/actors.js';
+
+const PS=1.1;                                   // a man is drawn a tenth larger than life: he has to be read on a phone
+const QKEY='goalasso.play.q',stored=()=>{try{return +localStorage.getItem(QKEY)||0}catch(e){return 0}};
+export const CAM={fov:37,h:7,d:18.3,pan:.07,lead:5}; // metres up, metres back from the point it looks at, how far it looks ahead of the ball (exported so the lab page can move it)
+const clamp=(v,a,b)=>v<a?a:v>b?b:v,wrap=a=>{while(a>Math.PI)a-=Math.PI*2;while(a<-Math.PI)a+=Math.PI*2;return a};
+function canvasTex(w,h,draw){const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;return t}
+
+/* ---- the grass. The world's texture has the bands and the painted lines; here it gets what a nearer camera asks for. */
+function dressPitch(scene,world,cut){
+  const grain=(()=>{const c=document.createElement('canvas');c.width=c.height=128;const x=c.getContext('2d'),d=x.createImageData(128,128);let s=9731;const r=()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296};
+    for(let i=0;i<d.data.length;i+=4){d.data[i]=90+r()*165;d.data[i+1]=90+r()*165;d.data[i+2]=128;d.data[i+3]=255}x.putImageData(d,0,0);const t=new T.CanvasTexture(c);t.wrapS=t.wrapT=T.RepeatWrapping;return t})();
+  const pm=world.pitch.material;pm.color.setRGB(1.3,1.38,1.2);pm.roughness=.86;
+  pm.onBeforeCompile=sh=>{sh.uniforms.uGrain={value:grain};
+    sh.fragmentShader='uniform sampler2D uGrain;\n'+sh.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+    {vec2 gq=(vMapUv-.5)*vec2(112.,75.);
+     float g1=texture2D(uGrain,vMapUv*vec2(150.,100.)).r,g2=texture2D(uGrain,vMapUv*vec2(19.,12.7)+.31).g;
+     diffuseColor.rgb*=(.80+.40*g1)*(.90+.20*g2);                                   /* blades near the camera, patches further off */
+     diffuseColor.rgb*=1.+(step(.5,fract(gq.y/5.667+.5))-.5)*.09;                    /* the mower's second pass: with the bands across, a chequer */
+     float pool=1.-smoothstep(16.,68.,length(gq*vec2(.80,1.22)));diffuseColor.rgb*=.76+.34*pool;   /* four masts light the middle best */
+     float wear=max(1.-smoothstep(1.5,8.5,length((gq-vec2(49.,0.))*vec2(1.,.55))),1.-smoothstep(1.5,8.5,length((gq+vec2(49.,0.))*vec2(1.,.55))));
+     diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.13,1.,.74),wear*.32);}`)};
+  pm.customProgramCacheKey=()=>'play-grass-1';pm.needsUpdate=true;
+  /* outside the pitch the light falls away: the surround is dark, which is also what is under the camera when the ball is on the near touchline */
+  world.apron.material.color.set(0x15241b);
+  /* the lines, as geometry */
+  const P=[],I=[],W=.12;
+  const quad=(x0,z0,x1,z1,w)=>{const dx=x1-x0,dz=z1-z0,L=Math.hypot(dx,dz)||1,nx=-dz/L*w/2,nz=dx/L*w/2,o=P.length/3;P.push(x0+nx,0,z0+nz,x0-nx,0,z0-nz,x1-nx,0,z1-nz,x1+nx,0,z1+nz);I.push(o,o+1,o+2,o,o+2,o+3)};
+  const arc=(cx,cz,r,a0,a1)=>{const n=Math.max(6,Math.ceil(Math.abs(a1-a0)*16));for(let i=0;i<n;i++){const A=a0+(a1-a0)*i/n,B=a0+(a1-a0)*(i+1)/n;quad(cx+Math.cos(A)*r,cz+Math.sin(A)*r,cx+Math.cos(B)*r,cz+Math.sin(B)*r,W)}};
+  const rect=(x0,z0,x1,z1)=>{const a=Math.min(x0,x1),b=Math.max(x0,x1);quad(a-W/2,z0,b+W/2,z0,W);quad(a-W/2,z1,b+W/2,z1,W);quad(x0,z0,x0,z1,W);quad(x1,z0,x1,z1,W)};
+  rect(-52.5,-34,52.5,34);quad(0,-34,0,34,W);arc(0,0,9.15,0,Math.PI*2);
+  for(const s of [-1,1]){rect(s*52.5,-20.16,s*36,20.16);rect(s*52.5,-9.16,s*47,9.16);const a=Math.acos(5.5/9.15);arc(s*41.5,0,9.15,s>0?Math.PI-a:-a,s>0?Math.PI+a:a);
+    for(const z of [-1,1])arc(s*52.5,z*34,1,s>0?(z>0?Math.PI:Math.PI/2):(z>0?-Math.PI/2:0),s>0?(z>0?Math.PI*1.5:Math.PI):(z>0?0:Math.PI/2))}
+  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(P,3));g.setIndex(I);
+  const lines=new T.Mesh(g,new T.MeshBasicMaterial({color:0xeef3e6,transparent:true,opacity:.9,side:T.DoubleSide,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}));lines.position.y=.012;lines.renderOrder=1;scene.add(lines);
+  /* the boards are lit from inside and their light lies on the grass in front of them */
+  const ad=world.ads;if(ad){ad.color.set(0x1a1f24);ad.emissive.set(0xffffff);ad.emissiveMap=world.adtex;ad.emissiveIntensity=1.25;ad.needsUpdate=true}
+  const spill=canvasTex(4,64,(c,w,h)=>{const q=c.createLinearGradient(0,0,0,h);q.addColorStop(0,'rgba(120,255,200,.55)');q.addColorStop(.35,'rgba(120,255,200,.16)');q.addColorStop(1,'rgba(120,255,200,0)');c.fillStyle=q;c.fillRect(0,0,w,h)});
+  const sm=new T.MeshBasicMaterial({map:spill,transparent:true,blending:T.AdditiveBlending,depthWrite:false,opacity:.16,fog:false});
+  const lay=(w,d,x,z,ry)=>{const m=new T.Mesh(new T.PlaneGeometry(w,d),sm);m.rotation.set(-Math.PI/2,0,ry);m.position.set(x,.02,z);m.renderOrder=1;scene.add(m)};
+  lay(112,7,0,-34,0);lay(72,7,-53,0,-Math.PI/2);lay(72,7,53,0,Math.PI/2);
+  /* everything on the camera's side of the near boards is cut, the ground excepted (it used to be cut too, which left a black bar) */
+  scene.traverse(o=>{if(o===world.pitch||o===world.apron||o===lines)return;if(o.isSprite&&o.position.z>cut.constant){o.visible=false;return}for(const m of (Array.isArray(o.material)?o.material:o.material?[o.material]:[]))m.clippingPlanes=[cut]});
+  return {grain}}
+
+/* ---- what every man has under him at night: four soft shadows, one from each mast */
+function starShadows(scene,count){
+  const tex=canvasTex(128,128,(c,w,h)=>{c.clearRect(0,0,w,h);const lobe=(ang,len)=>{c.save();c.translate(w/2,h/2);c.rotate(ang);c.translate(len*.5*32,0);c.scale(len*.62,.17);const q=c.createRadialGradient(0,0,0,0,0,32);q.addColorStop(0,'rgba(0,0,0,.62)');q.addColorStop(.55,'rgba(0,0,0,.3)');q.addColorStop(1,'rgba(0,0,0,0)');c.fillStyle=q;c.beginPath();c.arc(0,0,32,0,Math.PI*2);c.fill();c.restore()};
+    const a=Math.atan2(40,59);for(const d of [a,-a,Math.PI-a,Math.PI+a])lobe(d,1.45);
+    const q=c.createRadialGradient(w/2,h/2,0,w/2,h/2,17);q.addColorStop(0,'rgba(0,0,0,.6)');q.addColorStop(1,'rgba(0,0,0,0)');c.fillStyle=q;c.beginPath();c.arc(w/2,h/2,17,0,Math.PI*2);c.fill()});
+  const geo=new T.PlaneGeometry(4,4);geo.rotateX(-Math.PI/2);
+  const m=new T.InstancedMesh(geo,new T.MeshBasicMaterial({map:tex,color:0x04100a,transparent:true,opacity:.62,depthWrite:false,fog:false}),count);m.frustumCulled=false;m.renderOrder=2;m.count=0;scene.add(m);return m}
+
+/* a cold edge of light on a man's shoulders and head, the way a floodlit figure stands off the grass behind him */
+const RIM=sh=>{sh.fragmentShader=sh.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n {float rimF=pow(1.-clamp(dot(normalize(vViewPosition),normal),0.,1.),2.6);totalEmissiveRadiance+=vec3(.46,.60,.82)*rimF*.5;}')};
 
 export function createView3D(stage,teams,opts={}){
-  const renderer=new T.WebGLRenderer({antialias:false,powerPreference:'high-performance',failIfMajorPerformanceCaveat:!!opts.strict});
-  renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=.95;renderer.shadowMap.type=T.PCFSoftShadowMap;
+  const renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance',failIfMajorPerformanceCaveat:!!opts.strict});
+  renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.2;renderer.shadowMap.type=opts.low?T.PCFShadowMap:T.PCFSoftShadowMap;renderer.localClippingEnabled=true;
   const cv=renderer.domElement;cv.className='pl-canvas';stage.append(cv);
+  /* the corners of the picture fall off into the night, and the top a little, where the score sits */
+  const vig=document.createElement('div');vig.className='pl-vig';vig.style.cssText='position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse 88% 84% at 50% 48%,rgba(2,6,14,0) 58%,rgba(2,6,14,.4) 100%),linear-gradient(to bottom,rgba(6,12,28,.34),rgba(6,12,28,0) 18%)';stage.append(vig);
   /* The stand on the camera's side begins eight metres from the touchline, which leaves no room for a camera that sees that
-     touchline and is far enough to see a move. So this view draws the ground without it: everything past the near boards is cut. */
-  renderer.clippingPlanes=[new T.Plane(new T.Vector3(0,0,-1),36.6)];
-  const scene=new T.Scene(),camera=new T.PerspectiveCamera(26,2,.5,360),target=new T.Vector3(0,0,0),world=buildWorld(scene,renderer),ball=makeBall(scene);
+     touchline and is far enough to see a move. So this view draws the stadium without it: everything past the near boards is cut. */
+  const cut=new T.Plane(new T.Vector3(0,0,-1),36.6);
+  const scene=new T.Scene(),camera=new T.PerspectiveCamera(CAM.fov,2,.5,360),target=new T.Vector3(0,0,0),world=buildWorld(scene,renderer),ball=makeBall(scene);
   try{world.crowd.dress(teams[0].kit,teams[1].kit)}catch(e){}
+  const dressed=dressPitch(scene,world,cut),stars=starShadows(scene,24),sun=world.sun,sunOff=new T.Vector3().copy(sun.position).sub(sun.target.position),dummy=new T.Object3D();
+  /* the one light that casts shadows follows the play, so its map is spent on the thirty metres round the ball */
+  sun.shadow.mapSize.set(opts.low?1024:2048,opts.low?1024:2048);Object.assign(sun.shadow.camera,{left:-36,right:36,top:30,bottom:-30,near:1,far:170});sun.shadow.camera.updateProjectionMatrix();
+  ball.ball.scale.setScalar(1.12);ball.shadow.material.opacity=.3;
+  const glowTex=canvasTex(64,64,(c,w,h)=>{const q=c.createRadialGradient(w/2,h/2,0,w/2,h/2,w/2);q.addColorStop(0,'rgba(255,255,255,.9)');q.addColorStop(.3,'rgba(255,255,255,.28)');q.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=q;c.fillRect(0,0,w,h)});
+  const glow=new T.Sprite(new T.SpriteMaterial({map:glowTex,blending:T.AdditiveBlending,depthWrite:false,transparent:true,opacity:.3,fog:false}));glow.scale.set(.95,.95,1);glow.renderOrder=5;scene.add(glow);
+  /* a hard ball leaves a streak, which is how the eye follows a shot at this distance */
+  const TRAIL=7,trail=[],hist=[];for(let i=0;i<TRAIL;i++){const s=new T.Sprite(new T.SpriteMaterial({map:glowTex,blending:T.AdditiveBlending,depthWrite:false,transparent:true,opacity:0,fog:false}));s.scale.set(.5,.5,1);s.renderOrder=5;scene.add(s);trail.push(s)}
   /* the man the coach has: a ring on the grass under him, the one thing on the pitch in the game's own green */
-  const ring=new T.Mesh(new T.RingGeometry(.62,.84,28),new T.MeshBasicMaterial({color:0x00ff9d,transparent:true,opacity:.95,depthWrite:false}));ring.rotation.x=-Math.PI/2;ring.position.y=.04;ring.visible=false;scene.add(ring);
+  const ring=new T.Mesh(new T.RingGeometry(.66,.9,32),new T.MeshBasicMaterial({color:0x00ff9d,transparent:true,opacity:.95,depthWrite:false}));ring.rotation.x=-Math.PI/2;ring.position.y=.045;ring.renderOrder=3;ring.visible=false;scene.add(ring);
   /* and where his pass would go: a fainter ring under the team-mate the stick points at */
-  const hint=new T.Mesh(new T.RingGeometry(.5,.62,24),new T.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.55,depthWrite:false}));hint.rotation.x=-Math.PI/2;hint.position.y=.04;hint.visible=false;scene.add(hint);
-  const actors=new Map();let W=0,H=0,disposed=false,first=true,lastS=null,time=0,last=0,frames=0,winMs=0,slow=0,level=opts.low?1:0,netT=-1,netI=0,netZ=0,spin=0;
-  const RATIOS=[1.5,1.15,.85],v=new T.Vector3();
-  function quality(){renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,RATIOS[level]));renderer.shadowMap.enabled=level===0;resize();if(lastS&&W){try{renderer.render(scene,camera)}catch(e){}}}
+  const hint=new T.Mesh(new T.RingGeometry(.54,.68,24),new T.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.55,depthWrite:false}));hint.rotation.x=-Math.PI/2;hint.position.y=.045;hint.renderOrder=3;hint.visible=false;scene.add(hint);
+  const actors=new Map();let W=0,H=0,disposed=false,first=true,lastS=null,time=0,last=0,frames=0,winMs=0,slow=0,warm=0,fast=0,triedUp=false,noUp=false,level=clamp(opts.level!=null&&opts.fixed?opts.level|0:stored(),0,3),netT=-1,netI=0,netZ=0,spin=0,lead=0,goalT=0,back=0;const camP=new T.Vector3(0,-1,0),camL=new T.Vector3();
+  /* how sharp the picture is. It begins at twice the screen's own points with shadows, which is what makes it look drawn and not
+     enlarged, and steps down by itself within a couple of seconds when the phone cannot keep twenty-six frames a second (it
+     used to begin at 1.15 without shadows on every phone, whatever the phone could do). */
+  const LEVELS=[[2,true],[1.5,true],[1.15,false],[.85,false]],v=new T.Vector3();
+  function quality(){renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,LEVELS[level][0]));renderer.shadowMap.enabled=LEVELS[level][1];stars.material.opacity=LEVELS[level][1]?.5:.78;scene.traverse(o=>{if(o.material&&!Array.isArray(o.material)&&o.receiveShadow)o.material.needsUpdate=true});resize();if(lastS&&W){try{renderer.render(scene,camera)}catch(e){}}}
   function resize(){if(disposed)return;W=stage.clientWidth||800;H=stage.clientHeight||400;renderer.setSize(W,H,false);cv.style.width=W+'px';cv.style.height=H+'px';camera.aspect=W/H;camera.updateProjectionMatrix()}
-  function actorOf(p){const key=p.team+':'+p.pid;let a=actors.get(key);if(!a){const t=teams[p.team];a=makeRosterPlayer(scene,{pid:p.pid,team:p.team,side:p.team,slot:p.gk?'GK':p.slot,name:p.name,short:p.short,number:p.number,kit:p.gk?(t.gkKit||'#f2c230'):t.kit,trim:p.gk?'#1b2430':(t.trim||'#ffffff')},p.i+p.team*3);actors.set(key,a)}return a}
-  function draw(S,now){if(disposed)return;if(!W)quality();const dt=last?Math.min(.1,(now-last)/1000):0;last=now;time+=dt;const b=S.ball,keep=new Set();
-    lastS=S;for(const p of S.players){const a=actorOf(p);keep.add(p.team+':'+p.pid);
-      const st={x:p.x,z:p.y,angle:Math.atan2(Math.cos(p.face),Math.sin(p.face)),speed:p.spd,kick:p.kickT>0?Math.sin((1-p.kickT/.34)*Math.PI):p.lunge>0?.6:0,keeper:p.gk&&(p.spd<2.2||!!p.dive),dive:Math.abs(p.dive)||0,celebrate:p.celeb||0};
-      posePlayer(a,st,time);if(p.gk&&p.dive){const s=Math.sign(p.dive)*(Math.cos(p.face)>=0?-1:1);if(s<0){const bn=a.bones,n=a.names;bn[n.hips].rotation.z*=-1;const l=bn[n.Larm].rotation.z;bn[n.Larm].rotation.z=-bn[n.Rarm].rotation.z;bn[n.Rarm].rotation.z=-l}}}
+  function actorOf(p){const key=p.team+':'+p.pid;let a=actors.get(key);if(!a){const t=teams[p.team];a=makeRosterPlayer(scene,{pid:p.pid,team:p.team,side:p.team,slot:p.gk?'GK':p.slot,name:p.name,short:p.short,number:p.number,kit:p.gk?(t.gkKit||'#f2c230'):t.kit,trim:p.gk?'#1b2430':(t.trim||'#ffffff')},p.i+p.team*3);
+      /* no two men are one height, and a keeper is a tall one */
+      const h=((Math.imul((p.pid|0)+17,2654435761)>>>0)%1000)/1000;a.size=PS*(.962+h*.085)*(p.gk?1.03:1);a.group.scale.setScalar(a.size);
+      a.mesh.material.onBeforeCompile=RIM;a.mesh.material.customProgramCacheKey=()=>'play-rim-1';a.mesh.material.needsUpdate=true;
+      a.shadow.material.opacity=.3;a.shadow.scale.set(.95,.7,1);a.q={x:p.x,z:p.y,ang:null,phase:h*6.28,bank:0,look:0};actors.set(key,a)}return a}
+  function draw(S,now){if(disposed)return;if(!W)quality();const dt=last?Math.min(.1,(now-last)/1000):0;last=now;time+=dt;const b=S.ball,keep=new Set();let n=0;
+    lastS=S;for(const p of S.players){const a=actorOf(p),q=a.q;keep.add(p.team+':'+p.pid);
+      const want=p.celeb>0&&goalT>.25?Math.atan2(camP.x-p.x,camP.z-p.y):Math.atan2(Math.cos(p.face),Math.sin(p.face));if(q.ang==null)q.ang=want;   /* a scorer turns to the camera that has come down to him */const turn=wrap(want-q.ang),step=turn*Math.min(1,dt*13);q.ang=wrap(q.ang+step);
+      /* the stride is measured on the ground: a foot that is down stays where it is */
+      const moved=Math.hypot(p.x-q.x,p.y-q.z);if(moved<3&&p.spd>.25)q.phase+=moved*Math.PI*2/(1.5+.22*p.spd);q.x=p.x;q.z=p.y;
+      const bank=dt>0?clamp(-(step/dt)*p.spd*.011,-.2,.2):0;q.bank+=(bank-q.bank)*Math.min(1,dt*7);
+      const dx=b.x-p.x,dz=b.y-p.y,has=b.owner===p,far=dx*dx+dz*dz>45*45,lx=dx*Math.cos(q.ang)-dz*Math.sin(q.ang),lz=dx*Math.sin(q.ang)+dz*Math.cos(q.ang),look=has||far?0:Math.atan2(lx,lz);q.look+=(look-q.look)*Math.min(1,dt*6);
+      const st={x:p.x,z:p.y,angle:q.ang,speed:p.spd,phase:q.phase,kick:p.kickT>0?Math.sin((1-p.kickT/.34)*Math.PI):0,slide:!p.gk&&p.lunge>0?Math.min(1,p.lunge/.2):0,keeper:p.gk&&(p.spd<2.2||!!p.dive),dive:Math.abs(p.dive)||0,celebrate:p.celeb||0,carry:has&&!p.gk,bank:q.bank,look:q.look,lookDown:has?.22:0};
+      poseLive(a,st,time);if(p.gk&&p.dive){const s=Math.sign(p.dive)*(Math.cos(p.face)>=0?-1:1);if(s<0){const bn=a.bones,nm=a.names;bn[nm.hips].rotation.z*=-1;const l=bn[nm.Larm].rotation.z;bn[nm.Larm].rotation.z=-bn[nm.Rarm].rotation.z;bn[nm.Rarm].rotation.z=-l}}
+      if(n<24){dummy.position.set(p.x,.03,p.y);dummy.updateMatrix();stars.setMatrixAt(n++,dummy.matrix)}}
+    stars.count=n;stars.instanceMatrix.needsUpdate=true;
     for(const [key,a] of actors)if(!keep.has(key)){scene.remove(a.group,a.shadow);actors.delete(key)}
-    spin+=Math.hypot(b.vx,b.vy)*dt*4;ball.ball.position.set(b.x,b.z+.145,b.y);ball.ball.rotation.set(spin,0,-spin*.7);ball.shadow.position.set(b.x,.028,b.y);ball.shadow.material.opacity=.38/(1+b.z);
+    const bs=Math.hypot(b.vx,b.vy,b.vz||0),by=b.z+.165;spin+=Math.hypot(b.vx,b.vy)*dt*4;ball.ball.position.set(b.x,by,b.y);ball.ball.rotation.set(spin,0,-spin*.7);ball.shadow.position.set(b.x,.028,b.y);ball.shadow.material.opacity=.42/(1+b.z);ball.shadow.scale.setScalar(1.15+b.z*.12);
+    glow.position.set(b.x,by,b.y);hist.unshift([b.x,by,b.y]);if(hist.length>TRAIL*2)hist.length=TRAIL*2;const hot=b.owner?0:clamp((bs-11)/13,0,1);
+    for(let i=0;i<TRAIL;i++){const h=hist[(i+1)*2-1],s=trail[i];if(!h||hot<=0){s.material.opacity=0;continue}s.position.set(h[0],h[1],h[2]);s.material.opacity=hot*.34*(1-i/TRAIL);const k=.5*(1-i/TRAIL*.5);s.scale.set(k,k,1)}
     const c=S.ctrl>=0?S.players[S.ctrl]:null;ring.visible=!!c;if(c){ring.position.x=c.x;ring.position.z=c.y;const k=1+Math.sin(time*6)*.06;ring.scale.set(k,k,1)}
     const h=opts.hint&&opts.hint();hint.visible=!!h;if(h){hint.position.x=h.x;hint.position.z=h.y}
     if(netT>=0){netT+=dt;if(netT>3)netT=-1}for(let i=0;i<2;i++)animateNet(world.goals[i],i===netI?netT:-1,netZ);
     if(world.crowd){world.crowd.time=time;world.crowd.decay(dt)}
-    /* the camera: high over the near touchline, a little behind the play so the goal the coach attacks stays in the picture */
-    const tx=T.MathUtils.clamp(b.x+(opts.lead||0),-46,46),tz=b.y*.85+2.5,k=first?1:Math.min(1,dt*3.2);first=false;target.x+=(tx-target.x)*k;target.z+=(tz-target.z)*k;
-    camera.position.set(target.x,17,target.z+31);camera.lookAt(target.x,0,target.z);
+    if(world.adtex)world.adtex.offset.x=(time*.011)%1;
+    /* The camera: low over the near touchline. It looks a little ahead of the ball, toward the goal the side that has it is
+       attacking, and it turns a few degrees as the ball goes toward either end, as a camera on a gantry would. */
+    const own=b.owner?b.owner.team:b.lastTeam,wantLead=(own===0?1:own===1?-1:0)*CAM.lead;lead+=(wantLead-lead)*Math.min(1,dt*.9);
+    const tx=clamp(b.x+(opts.lead||0)+lead,-47,47),tz=clamp(b.y,-34,34)*.9-1.2,k=first?1:Math.min(1,dt*3.4);first=false;target.x+=(tx-target.x)*k;target.z+=(tz-target.z)*k;target.y+=((Math.min(6,b.z)*.3)-target.y)*Math.min(1,dt*4);
+    let px=target.x*(1-CAM.pan),py=CAM.h,pz=target.z+CAM.d,lx=target.x,ly=.9+target.y,lz=target.z,ck=1;
+    /* A goal is the one moment nobody has to steer, so the camera leaves the gantry: it comes down to the scorer's height on
+       the pitch side of him and looks past him at the end he scored at, with that stand going up behind him. Turned a little
+       toward the far side, because the stand on the camera's own side is not drawn. */
+    const sc=S.phase==='goal'?S.players.find(p=>p.celeb>0):null;if(sc){goalT+=dt;const e=sc.x>=0?1:-1,sw=Math.sin(goalT*.7)*1.6;px=sc.x-e*(6.2-goalT*.35);py=1.7;pz=Math.min(32,sc.y+3.6+sw);lx=sc.x+e*2.2;ly=1.45;lz=sc.y-1.9;ck=Math.min(1,dt*4.5)}else{if(goalT>0){goalT=0;back=.9}ck=back>0?Math.min(1,dt*5):1;back=Math.max(0,back-dt)}
+    if(camP.y<0){camP.set(px,py,pz);camL.set(lx,ly,lz)}else{camP.x+=(px-camP.x)*ck;camP.y+=(py-camP.y)*ck;camP.z+=(pz-camP.z)*ck;camL.x+=(lx-camL.x)*ck;camL.y+=(ly-camL.y)*ck;camL.z+=(lz-camL.z)*ck}
+    camera.position.copy(camP);camera.lookAt(camL);
+    if(renderer.shadowMap.enabled){sun.target.position.set(Math.round(target.x*2)/2,0,Math.round((target.z-5)*2)/2);sun.position.copy(sun.target.position).add(sunOff);sun.target.updateMatrixWorld()}
     renderer.render(scene,camera);
-    frames++;winMs+=dt*1000;if(winMs>=2000){const fps=frames*1000/winMs;frames=0;winMs=0;api.fps=Math.round(fps);if(fps<24){if(++slow>=2){slow=0;if(level<RATIOS.length-1){level++;quality()}else if(fps<15&&opts.onSlow)opts.onSlow()}}else slow=0}}
-  const api={kind:'3d',fps:null,draw,resize:()=>{quality()},
+    /* the first seconds compile shaders and say nothing about the phone */
+    warm+=dt;if(warm<3||opts.fixed)return;   /* opts.fixed: the lab page holds one level, to look at it in a browser that draws slowly */
+    frames++;winMs+=dt*1000;if(winMs>=1000){const fps=frames*1000/winMs;frames=0;winMs=0;api.fps=Math.round(fps);
+      if(fps<26){fast=0;if(fps<12||++slow>=2){const by=fps<12?2:1;slow=0;if(level<LEVELS.length-1){if(triedUp)noUp=true;setLevel(Math.min(LEVELS.length-1,level+by))}else if(fps<15&&opts.onSlow)opts.onSlow()}}
+      else{slow=0;if(fps>=55&&level>0&&!noUp){if(++fast>=12){fast=0;triedUp=true;setLevel(level-1)}}else fast=0}}}
+  /* the level a phone settled on is where its next match begins; twelve seconds with frames to spare and it tries the one above, once */
+  function setLevel(l){level=l;api.level=l;try{localStorage.setItem(QKEY,String(l))}catch(e){}warm=1.5;quality()}
+  const api={kind:'3d',fps:null,level,draw,resize:()=>{quality()},
     goal(team,y){netI=team===0?1:0;netT=0;netZ=y||0;if(world.crowd)world.crowd.cheer=1},
     /* where a label for him goes on the screen: over his head, or (low) on the grass just under his feet */
-    screen(p,low){v.set(p.x,low?0:2.15,p.y).project(camera);return v.z>1?null:[(v.x*.5+.5)*W,(-v.y*.5+.5)*H+(low?9:0)]},
+    screen(p,low){v.set(p.x,low?0:2.15*PS,p.y).project(camera);return v.z>1?null:[(v.x*.5+.5)*W,(-v.y*.5+.5)*H+(low?11:0)]},
     dispose(){if(disposed)return;disposed=true;const gs=new Set(),ms=new Set(),ts=new Set();scene.traverse(o=>{if(o.geometry)gs.add(o.geometry);if(o.skeleton)o.skeleton.dispose();for(const m of (Array.isArray(o.material)?o.material:o.material?[o.material]:[])){ms.add(m);for(const x of Object.values(m))if(x&&x.isTexture)ts.add(x)}});
-      ts.forEach(t=>t.dispose());gs.forEach(g=>g.dispose());ms.forEach(m=>m.dispose());renderer.dispose();cv.remove();actors.clear()}};
+      ts.add(dressed.grain);ts.forEach(t=>t.dispose());gs.forEach(g=>g.dispose());ms.forEach(m=>m.dispose());renderer.dispose();cv.remove();vig.remove();actors.clear()}};
   cv.addEventListener('webglcontextlost',e=>{e.preventDefault();if(!disposed&&opts.onSlow)opts.onSlow()});
   return api}

@@ -39,7 +39,7 @@ export function buildWorld(scene,renderer){
  /* The three spots are geometry, not paint: at 18 pixels to the metre a painted spot is six pixels across, and the
     penalty camera — a metre behind the ball, looking straight down at it — magnified that into a grey puddle. */
  {const spotMat=mat(0xd9e0d0);for(const x of [-41.5,0,41.5]){const s=new T.Mesh(new T.CircleGeometry(.11,20),spotMat);s.rotation.x=-Math.PI/2;s.position.set(x,.012,0);scene.add(s)}}
- box(scene,155,.15,120,0,-.13,0,mat(0x3a5c36));
+ const apron=box(scene,155,.15,120,0,-.13,0,mat(0x3a5c36));
  const concrete=mat(0x35444c),ledge=mat(0x647078),dark=mat(0x1e303a),rail=mat(0xa5adb0,{metalness:.5});
  // Four terraced stands, all in world space; no background image.
  for(let row=0;row<16;row++){const d=42+row*1.23,y=1.4+row*.69;for(const z of [-d,d])box(scene,126,.75,1.3,0,y,z,concrete);for(const x of [-60-row*1.23,60+row*1.23])box(scene,1.3,.75,82,x,y,0,concrete)}
@@ -213,7 +213,7 @@ export function buildWorld(scene,renderer){
    gatePts.forEach(([x],i)=>{const base=x<0?A:B;if(base==null)return;flags.setColorAt(i,col.setHex(base).multiplyScalar(.9))});
    flags.instanceColor&&(flags.instanceColor.needsUpdate=true);   /* split down the middle of every stand, as a segregated ground is */
    bodies.instanceColor&&(bodies.instanceColor.needsUpdate=true)};
- const goals=[makeGoal(scene,-1),makeGoal(scene,1)];return{sun,goals,crowdCount:people.length,crowd};
+ const goals=[makeGoal(scene,-1),makeGoal(scene,1)];return{sun,goals,crowdCount:people.length,crowd,pitch,apron,ads:admat,adtex};   /* pitch, apron and the boards are handed back so a view can dress them (the match you play does) */
 }
 function makeGoal(scene,side){const g=new T.Group();g.position.x=side*52.5;g.scale.x=side;scene.add(g);const post=mat(0xf5f5e8,{roughness:.45});for(const z of [-3.66,3.66]){tube(g,[0,0,z],[0,2.44,z],.065,post);tube(g,[0,2.44,z],[2.1,1.9,z],.035,post);tube(g,[2.1,1.9,z],[2.1,0,z],.035,post)}tube(g,[0,2.44,-3.66],[0,2.44,3.66],.065,post);
  const pos=[];const push=(a,b)=>pos.push(...a,...b);for(let z=-3.66;z<=3.67;z+=.22){push([2.1,0,z],[2.1,1.9,z]);push([0,2.44,z],[2.1,1.9,z])}for(let y=0;y<=1.91;y+=.2)push([2.1,y,-3.66],[2.1,y,3.66]);for(const z of [-3.66,3.66]){for(let x=0;x<=2.11;x+=.21)push([x,0,z],[x,2.44-x*.257,z]);for(let y=0;y<=2.4;y+=.2)push([0,y,z],[2.1,Math.min(y,1.9),z])}for(let x=0;x<=2.11;x+=.21)push([x,2.44-x*.257,-3.66],[x,2.44-x*.257,3.66]);const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));const net=new T.LineSegments(geo,new T.LineBasicMaterial({color:0xe2e9e4,transparent:true,opacity:.52}));g.add(net);const base=Float32Array.from(pos);return {net,base,group:g};}
