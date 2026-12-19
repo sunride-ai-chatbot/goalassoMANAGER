@@ -1,20 +1,23 @@
-// The match you play, in the stadium the highlights already use: the same world and the same players, seen from a camera low
-// over the near touchline that follows the ball. It only draws what the simulation says — nothing here decides anything.
+// The match you play, in the stadium the highlights already use, seen from a camera low over the near touchline that follows
+// the ball. It only draws what the simulation says — nothing here decides anything.
 //
 // The first version looked down from seventeen metres up and thirty-one back: a man was a ninth of the screen's height, the
 // frame was grass from edge to edge, and on a phone there were no shadows at all, so the owner saw small dolls on a green
-// sheet ("the players are small and far, they look like dolls, the pitch and the stadium are poor"). What is different now,
-// in the order it pays: the camera is nearer and lower, so a man is a seventh of the screen and the boards and the first rows
-// of the stand are in the picture; every man has the four shadows of a floodlit night under him and a cold rim of light on
-// his shoulders; he looks at the ball, stands like a footballer and runs with his feet on the ground (poseLive in actors.js);
-// the grass has grain, a cut in both directions, light pooled by the masts and lines drawn as geometry (painted into an
-// 18-pixels-a-metre texture they were a blur at this distance); the boards are lit and move; the picture is drawn at twice
-// the resolution where the phone can keep up.
+// sheet. The second brought the camera down, gave every man four shadows and a rim of light, dressed the grass and drew the
+// picture at twice the resolution — and the men were still the highlights' figures, built of balls and tubes and moved by a
+// run cycle that knew nothing of the ground. The owner asked for the body and the movement next, built in code. So the men are
+// now their own: one skinned surface each (body.js), moved by a model of a man on his feet (motion.js) in which a planted
+// foot stays planted, a kick is timed back from the instant the ball goes, a keeper's hands go to the ball, and the ball at a
+// man's feet is touched ahead and caught up instead of gliding in front of him.
 import * as T from '../demo3d/vendor/three.js';
 import {buildWorld,animateNet} from '../demo3d/world.js';
-import {makeRosterPlayer,poseLive,makeBall} from '../demo3d/actors.js';
+import {makeBall} from '../demo3d/actors.js';
+import {makeBody} from './body.js';
+import {createMotion,drive} from './motion.js';
 
 const PS=1.1;                                   // a man is drawn a tenth larger than life: he has to be read on a phone
+const BR=.135;                                  // and the ball a fifth larger (it used to be half as large again, which is a beach ball at a man's feet)
+const ctx={ball:null,own:null,live:false,scorer:null,goalT:0,drawn:null,cam:null,free:false};
 const QKEY='goalasso.play.q',stored=()=>{try{return +localStorage.getItem(QKEY)||0}catch(e){return 0}};
 export const CAM={fov:37,h:7,d:18.3,pan:.07,lead:5}; // metres up, metres back from the point it looks at, how far it looks ahead of the ball (exported so the lab page can move it)
 const clamp=(v,a,b)=>v<a?a:v>b?b:v,wrap=a=>{while(a>Math.PI)a-=Math.PI*2;while(a<-Math.PI)a+=Math.PI*2;return a};
@@ -82,7 +85,7 @@ export function createView3D(stage,teams,opts={}){
   const dressed=dressPitch(scene,world,cut),stars=starShadows(scene,24),sun=world.sun,sunOff=new T.Vector3().copy(sun.position).sub(sun.target.position),dummy=new T.Object3D();
   /* the one light that casts shadows follows the play, so its map is spent on the thirty metres round the ball */
   sun.shadow.mapSize.set(opts.low?1024:2048,opts.low?1024:2048);Object.assign(sun.shadow.camera,{left:-36,right:36,top:30,bottom:-30,near:1,far:170});sun.shadow.camera.updateProjectionMatrix();
-  ball.ball.scale.setScalar(1.12);ball.shadow.material.opacity=.3;
+  ball.ball.scale.setScalar(BR/.145);ball.shadow.scale.setScalar(BR/.145);ball.shadow.material.opacity=.3;
   const glowTex=canvasTex(64,64,(c,w,h)=>{const q=c.createRadialGradient(w/2,h/2,0,w/2,h/2,w/2);q.addColorStop(0,'rgba(255,255,255,.9)');q.addColorStop(.3,'rgba(255,255,255,.28)');q.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=q;c.fillRect(0,0,w,h)});
   const glow=new T.Sprite(new T.SpriteMaterial({map:glowTex,blending:T.AdditiveBlending,depthWrite:false,transparent:true,opacity:.3,fog:false}));glow.scale.set(.95,.95,1);glow.renderOrder=5;scene.add(glow);
   /* a hard ball leaves a streak, which is how the eye follows a shot at this distance */
@@ -91,32 +94,43 @@ export function createView3D(stage,teams,opts={}){
   const ring=new T.Mesh(new T.RingGeometry(.66,.9,32),new T.MeshBasicMaterial({color:0x00ff9d,transparent:true,opacity:.95,depthWrite:false}));ring.rotation.x=-Math.PI/2;ring.position.y=.045;ring.renderOrder=3;ring.visible=false;scene.add(ring);
   /* and where his pass would go: a fainter ring under the team-mate the stick points at */
   const hint=new T.Mesh(new T.RingGeometry(.54,.68,24),new T.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.55,depthWrite:false}));hint.rotation.x=-Math.PI/2;hint.position.y=.045;hint.renderOrder=3;hint.visible=false;scene.add(hint);
-  const actors=new Map();let W=0,H=0,disposed=false,first=true,lastS=null,time=0,last=0,frames=0,winMs=0,slow=0,warm=0,fast=0,triedUp=false,noUp=false,level=clamp(opts.level!=null&&opts.fixed?opts.level|0:stored(),0,3),netT=-1,netI=0,netZ=0,spin=0,lead=0,goalT=0,back=0;const camP=new T.Vector3(0,-1,0),camL=new T.Vector3();
+  const actors=new Map(),drawn=new T.Vector3(0,BR,0),boff=new T.Vector3(),rollAxis=new T.Vector3(1,0,0),rollQ=new T.Quaternion(),a0={from:null};let ballSrc=null,simT=null,ballSpeed=0,ballOwned=false,W=0,H=0,disposed=false,first=true,lastS=null,time=0,last=0,frames=0,winMs=0,slow=0,warm=0,fast=0,triedUp=false,noUp=false,level=clamp(opts.level!=null&&opts.fixed?opts.level|0:stored(),0,3),netT=-1,netI=0,netZ=0,spin=0,lead=0,goalT=0,back=0;const camP=new T.Vector3(0,-1,0),camL=new T.Vector3();
   /* how sharp the picture is. It begins at twice the screen's own points with shadows, which is what makes it look drawn and not
      enlarged, and steps down by itself within a couple of seconds when the phone cannot keep twenty-six frames a second (it
      used to begin at 1.15 without shadows on every phone, whatever the phone could do). */
   const LEVELS=[[2,true],[1.5,true],[1.15,false],[.85,false]],v=new T.Vector3();
   function quality(){renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,LEVELS[level][0]));renderer.shadowMap.enabled=LEVELS[level][1];stars.material.opacity=LEVELS[level][1]?.5:.78;scene.traverse(o=>{if(o.material&&!Array.isArray(o.material)&&o.receiveShadow)o.material.needsUpdate=true});resize();if(lastS&&W){try{renderer.render(scene,camera)}catch(e){}}}
   function resize(){if(disposed)return;W=stage.clientWidth||800;H=stage.clientHeight||400;renderer.setSize(W,H,false);cv.style.width=W+'px';cv.style.height=H+'px';camera.aspect=W/H;camera.updateProjectionMatrix()}
-  function actorOf(p){const key=p.team+':'+p.pid;let a=actors.get(key);if(!a){const t=teams[p.team];a=makeRosterPlayer(scene,{pid:p.pid,team:p.team,side:p.team,slot:p.gk?'GK':p.slot,name:p.name,short:p.short,number:p.number,kit:p.gk?(t.gkKit||'#f2c230'):t.kit,trim:p.gk?'#1b2430':(t.trim||'#ffffff')},p.i+p.team*3);
+  /* a man: his body (body.js) and the motion that moves it (motion.js). What he looks like is dealt from his id, so he is the
+     same man in every match; his skin is the tone measured from his photograph where the game has one (teams[..].looks) */
+  function actorOf(p){const key=p.team+':'+p.pid;let a=actors.get(key);if(!a){const t=teams[p.team],look=(t.looks&&t.looks[p.pid])||{};
       /* no two men are one height, and a keeper is a tall one */
-      const h=((Math.imul((p.pid|0)+17,2654435761)>>>0)%1000)/1000;a.size=PS*(.962+h*.085)*(p.gk?1.03:1);a.group.scale.setScalar(a.size);
-      a.mesh.material.onBeforeCompile=RIM;a.mesh.material.customProgramCacheKey=()=>'play-rim-1';a.mesh.material.needsUpdate=true;
-      a.shadow.material.opacity=.3;a.shadow.scale.set(.95,.7,1);a.q={x:p.x,z:p.y,ang:null,phase:h*6.28,bank:0,look:0};actors.set(key,a)}return a}
-  function draw(S,now){if(disposed)return;if(!W)quality();const dt=last?Math.min(.1,(now-last)/1000):0;last=now;time+=dt;const b=S.ball,keep=new Set();let n=0;
-    lastS=S;for(const p of S.players){const a=actorOf(p),q=a.q;keep.add(p.team+':'+p.pid);
-      const want=p.celeb>0&&goalT>.25?Math.atan2(camP.x-p.x,camP.z-p.y):Math.atan2(Math.cos(p.face),Math.sin(p.face));if(q.ang==null)q.ang=want;   /* a scorer turns to the camera that has come down to him */const turn=wrap(want-q.ang),step=turn*Math.min(1,dt*13);q.ang=wrap(q.ang+step);
-      /* the stride is measured on the ground: a foot that is down stays where it is */
-      const moved=Math.hypot(p.x-q.x,p.y-q.z);if(moved<3&&p.spd>.25)q.phase+=moved*Math.PI*2/(1.5+.22*p.spd);q.x=p.x;q.z=p.y;
-      const bank=dt>0?clamp(-(step/dt)*p.spd*.011,-.2,.2):0;q.bank+=(bank-q.bank)*Math.min(1,dt*7);
-      const dx=b.x-p.x,dz=b.y-p.y,has=b.owner===p,far=dx*dx+dz*dz>45*45,lx=dx*Math.cos(q.ang)-dz*Math.sin(q.ang),lz=dx*Math.sin(q.ang)+dz*Math.cos(q.ang),look=has||far?0:Math.atan2(lx,lz);q.look+=(look-q.look)*Math.min(1,dt*6);
-      const st={x:p.x,z:p.y,angle:q.ang,speed:p.spd,phase:q.phase,kick:p.kickT>0?Math.sin((1-p.kickT/.34)*Math.PI):0,slide:!p.gk&&p.lunge>0?Math.min(1,p.lunge/.2):0,keeper:p.gk&&(p.spd<2.2||!!p.dive),dive:Math.abs(p.dive)||0,celebrate:p.celeb||0,carry:has&&!p.gk,bank:q.bank,look:q.look,lookDown:has?.22:0};
-      poseLive(a,st,time);if(p.gk&&p.dive){const s=Math.sign(p.dive)*(Math.cos(p.face)>=0?-1:1);if(s<0){const bn=a.bones,nm=a.names;bn[nm.hips].rotation.z*=-1;const l=bn[nm.Larm].rotation.z;bn[nm.Larm].rotation.z=-bn[nm.Rarm].rotation.z;bn[nm.Rarm].rotation.z=-l}}
+      const h=((Math.imul((p.pid|0)+17,2654435761)>>>0)%1000)/1000,size=PS*(.962+h*.085)*(p.gk?1.03:1);
+      const body=makeBody({id:p.pid,keeper:p.gk,kit:p.gk?(t.gkKit||'#f2c230'):t.kit,trim:p.gk?'#1b2430':(t.trim||'#ffffff'),shorts:p.gk?'#1b2430':t.shorts,socks:p.gk?(t.gkKit||'#f2c230'):t.socks,number:p.number,skin:look.skin,hair:look.hair,cut:look.cut});
+      body.group.scale.setScalar(size);body.mesh.material.onBeforeCompile=RIM;body.mesh.material.customProgramCacheKey=()=>'play-rim-2';scene.add(body.group);
+      a={body,group:body.group,size,m:createMotion(body,{scale:size,ballR:BR}),st:{look:{x:0,y:0,z:0}},kick:null,ks:{},had:false,from:null};actors.set(key,a)}return a}
+  /* the men and the ball, moved by the match's own clock (so a held match holds them and a slowed one slows them) */
+  function pose(S){const b=S.ball,keep=new Set(),dt=simT==null||S.t<simT?0:Math.min(.1,S.t-simT);let n=0;if(simT!=null&&dt<=0&&S===lastS)return;simT=S.t;
+    lastS=S;const own=b.owner,live=S.phase==='play',scorer=S.phase==='goal'?S.players.find(p=>p.celeb>0):null;
+    ctx.ball=b;ctx.own=own;ctx.live=live;ctx.scorer=scorer;ctx.goalT=goalT;ctx.drawn=drawn;ctx.cam=camP;ctx.free=!ballOwned;
+    for(const p of S.players){const a=actorOf(p),st=drive(p,a,ctx);keep.add(p.team+':'+p.pid);
+      a.m.update(st,dt);
       if(n<24){dummy.position.set(p.x,.03,p.y);dummy.updateMatrix();stars.setMatrixAt(n++,dummy.matrix)}}
     stars.count=n;stars.instanceMatrix.needsUpdate=true;
-    for(const [key,a] of actors)if(!keep.has(key)){scene.remove(a.group,a.shadow);actors.delete(key)}
-    const bs=Math.hypot(b.vx,b.vy,b.vz||0),by=b.z+.165;spin+=Math.hypot(b.vx,b.vy)*dt*4;ball.ball.position.set(b.x,by,b.y);ball.ball.rotation.set(spin,0,-spin*.7);ball.shadow.position.set(b.x,.028,b.y);ball.shadow.material.opacity=.42/(1+b.z);ball.shadow.scale.setScalar(1.15+b.z*.12);
-    glow.position.set(b.x,by,b.y);hist.unshift([b.x,by,b.y]);if(hist.length>TRAIL*2)hist.length=TRAIL*2;const hot=b.owner?0:clamp((bs-11)/13,0,1);
+    for(const [key,a] of actors)if(!keep.has(key)){scene.remove(a.group);try{a.body.dispose()}catch(e){}actors.delete(key)}
+    /* The ball. While a man has it the picture's ball is his (the motion keeps it in step with his feet: touched ahead and caught
+       up, drawn to the foot that strikes it, held in a keeper's hands); free, it is the simulation's. Where the two differ at the
+       moment it changes hands, the difference is let go over a few hundredths of a second instead of jumping. */
+    const bs=Math.hypot(b.vx,b.vy,b.vz||0),oa=own?actors.get(own.team+':'+own.pid):null,mine=oa&&oa.m.ballOn,src=mine?own.team+':'+own.pid:'free';
+    let bx=b.x,by=b.z+BR,bz=b.y;if(mine){bx=oa.m.ball.x;by=oa.m.ball.y;bz=oa.m.ball.z}
+    if(src!==ballSrc){if(ballSrc&&!(ballSrc==='free'&&mine)&&S.phase!=='dead')boff.set(drawn.x-bx,drawn.y-by,drawn.z-bz);else boff.set(0,0,0);if(boff.lengthSq()>2.25)boff.set(0,0,0);ballSrc=src}
+    boff.multiplyScalar(Math.exp(-dt*(mine?14:26)));bx+=boff.x;by=Math.max(BR*.98,by+boff.y);bz+=boff.z;
+    if(!own){const f=a0.from||(a0.from={x:0,y:0,z:0});f.x=bx;f.y=by;f.z=bz;for(const a of actors.values())a.from=f}
+    { const mvx=bx-drawn.x,mvz=bz-drawn.z,mv=Math.hypot(mvx,mvz);if(mv>1e-5&&mv<2&&by<BR*1.6){rollAxis.set(mvz/mv,0,-mvx/mv);rollQ.setFromAxisAngle(rollAxis,mv/BR);ball.ball.quaternion.premultiply(rollQ)}else if(mv>1e-5&&mv<2){rollQ.setFromAxisAngle(rollAxis,mv/BR*.35);ball.ball.quaternion.premultiply(rollQ)} }
+    drawn.set(bx,by,bz);ball.ball.position.copy(drawn);ball.shadow.position.set(bx,.028,bz);ball.shadow.material.opacity=.42/(1+(by-BR));ball.shadow.scale.setScalar((1.15+(by-BR)*.12)*BR/.145);
+    ballSpeed=bs;ballOwned=!!own}
+  function draw(S,now){if(disposed)return;if(!W)quality();const dt=last?Math.max(0,Math.min(.1,(now-last)/1000)):0;last=now;time+=dt;const b=S.ball;pose(S);const bs=ballSpeed,bx=drawn.x,by=drawn.y,bz=drawn.z;
+    glow.position.copy(drawn);hist.unshift([bx,by,bz]);if(hist.length>TRAIL*2)hist.length=TRAIL*2;const hot=b.owner?0:clamp((bs-11)/13,0,1);
     for(let i=0;i<TRAIL;i++){const h=hist[(i+1)*2-1],s=trail[i];if(!h||hot<=0){s.material.opacity=0;continue}s.position.set(h[0],h[1],h[2]);s.material.opacity=hot*.34*(1-i/TRAIL);const k=.5*(1-i/TRAIL*.5);s.scale.set(k,k,1)}
     const c=S.ctrl>=0?S.players[S.ctrl]:null;ring.visible=!!c;if(c){ring.position.x=c.x;ring.position.z=c.y;const k=1+Math.sin(time*6)*.06;ring.scale.set(k,k,1)}
     const h=opts.hint&&opts.hint();hint.visible=!!h;if(h){hint.position.x=h.x;hint.position.z=h.y}
@@ -143,7 +157,7 @@ export function createView3D(stage,teams,opts={}){
       else{slow=0;if(fps>=55&&level>0&&!noUp){if(++fast>=12){fast=0;triedUp=true;setLevel(level-1)}}else fast=0}}}
   /* the level a phone settled on is where its next match begins; twelve seconds with frames to spare and it tries the one above, once */
   function setLevel(l){level=l;api.level=l;try{localStorage.setItem(QKEY,String(l))}catch(e){}warm=1.5;quality()}
-  const api={kind:'3d',fps:null,level,draw,resize:()=>{quality()},
+  const api={kind:'3d',fps:null,level,draw,pose,actors,resize:()=>{quality()},
     goal(team,y){netI=team===0?1:0;netT=0;netZ=y||0;if(world.crowd)world.crowd.cheer=1},
     /* where a label for him goes on the screen: over his head, or (low) on the grass just under his feet */
     screen(p,low){v.set(p.x,low?0:2.15*PS,p.y).project(camera);return v.z>1?null:[(v.x*.5+.5)*W,(-v.y*.5+.5)*H+(low?11:0)]},

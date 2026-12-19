@@ -11,7 +11,10 @@
 let Bself=null;
 const BSELF_GK=['#f2c230','#29a985','#ff7a1a','#b388ff','#e9edf2'];
 function BselfTeam(M,c,kit){const order={GK:0,DF:1,MF:2,FW:3},rows=xiPlayers(M,c).sort((x,y)=>order[x.e.slot||x.p.pos]-order[y.e.slot||y.p.pos]);
-  let lvl=0;const out={id:c.id,name:c.name,short:c.short||c.name,kit:kit.fill,trim:kit.stroke,k:1,players:rows.map(({p,e},i)=>{const slot=e.slot||p.pos;
+  /* looks: what the picture may know of a man beyond his kit. Only one thing: the skin tone measured from his own photograph, where the game has one.
+     Everything else about a figure is dealt from his id by the picture itself and is nobody's likeness. */
+  let lvl=0;const looks={};for(const {p} of rows){let f=null;try{f=playerVisual(p)}catch(err){}if(f&&/^#[0-9a-f]{6}$/i.test(f.skin||''))looks[p.id]={skin:f.skin}}
+  const out={id:c.id,name:c.name,short:c.short||c.name,kit:kit.fill,trim:kit.stroke,looks,k:1,players:rows.map(({p,e},i)=>{const slot=e.slot||p.pos;
     /* the six numbers the game already shows for him, moved by what moves him in any match: form and morale, and a place that is not his */
     let d=0;try{d=effOvr(Object.assign({},p,{fit:100}))-p.ovr}catch(err){}if(slot!==p.pos&&slot!=='GK'&&p.pos!=='GK')d-=4;if((slot==='GK')!==(p.pos==='GK'))d-=18;lvl+=p.ovr+d;
     return {pid:p.id,slot,name:fullName(p),short:p.last||p.first||fullName(p),number:p.no||i+1,fit:p.fit==null?100:p.fit,at:(slot==='GK'&&p.pos!=='GK'?[40,40,40,p.ovr-10,55,60]:attrs(p)).map(v=>clamp(Math.round(v+d),25,99))}})};out.lvl=lvl/Math.max(1,rows.length);return out}

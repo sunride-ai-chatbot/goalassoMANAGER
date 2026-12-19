@@ -44,31 +44,6 @@ export function posePlayer(actor,state,t){const {bones:b,names:n}=actor;for(cons
  if(state.dive>0){const d=state.dive;b[n.hips].rotation.z=d*1.25;b[n.hips].position.y=.9-.32*d;b[n.Larm].rotation.z=2.0*d;b[n.Rarm].rotation.z=1.4*d;b[n.Lfore].rotation.x=-.15;b[n.Rfore].rotation.x=-.15;b[n.Lthigh].rotation.x=-.28;b[n.Rthigh].rotation.x=.18;}}
  if(state.celebrate){const c=state.celebrate;b[n.Larm].rotation.z=2.3*c;b[n.Rarm].rotation.z=-2.3*c;b[n.Lfore].rotation.x=-.25;b[n.Rfore].rotation.x=-.25;b[n.hips].position.y+=Math.max(0,Math.sin(t*5))*.10*c;b[n.head].rotation.x=-.12*c;}
 }
-/* The same pose with a body in it, for the match that is played. posePlayer is a run cycle and a kick, which from a broadcast
-   distance is enough; from the nearer camera of the played match twenty-two men who stand to attention between strides, never
-   look at the ball and turn like figures on a turntable read as dolls. What is added, most telling first: the head and
-   shoulders follow the ball; a man who stands is ready (knees soft, feet apart, weight moving) and not at attention; a sprint
-   is a different gait from a jog (lean, knee lift, elbows at a right angle); he banks into a turn; the man with the ball is
-   lower with his arms out; a lunge is a slide. Feet land where the ground is: the cycle is driven by distance run
-   (state.phase), not by the clock. Everything here is optional state, so the highlights and the penalty view are as they were. */
-export function poseLive(actor,st,t){posePlayer(actor,st,t);const b=actor.bones,n=actor.names,g=actor.group;g.rotation.z=0;if(st.dive>0)return;
- const sp=st.speed||0,sprint=clamp((sp-4.6)/2.6,0,1),idle=1-clamp(sp/1.3,0,1),k=actor.index*1.7;
- if(!st.keeper){
-  if(sprint>0){b[n.spine].rotation.x+=.13*sprint;b[n.head].rotation.x-=.08*sprint;b[n.hips].position.y-=.02*sprint;
-   for(const s of ['L','R']){b[n[s+'thigh']].rotation.x*=1+.28*sprint;b[n[s+'shin']].rotation.x*=1+.22*sprint;b[n[s+'arm']].rotation.x=b[n[s+'arm']].rotation.x*(1+.2*sprint)+.16*sprint;b[n[s+'fore']].rotation.x-=.42*sprint}}   // elbows at a right angle and carried a little behind the body, not reaching forward
-  if(idle>0&&!(st.kick>0)&&!st.celebrate){const sway=Math.sin(t*.9+k),br=Math.sin(t*1.7+k*.6);
-   b[n.hips].position.y-=.04*idle;b[n.hips].rotation.z=sway*.028*idle;b[n.spine].rotation.x+=(.08+br*.014)*idle;b[n.spine].rotation.z=-sway*.022*idle;
-   for(const [s,d] of [['L',1],['R',-1]]){b[n[s+'thigh']].rotation.x-=(.17-d*sway*.03)*idle;b[n[s+'thigh']].rotation.z=-d*.085*idle;b[n[s+'shin']].rotation.x+=.31*idle;b[n[s+'foot']].rotation.x-=.13*idle;
-    b[n[s+'arm']].rotation.z+=d*.09*idle;b[n[s+'arm']].rotation.x+=.06*idle;b[n[s+'fore']].rotation.x+=(.14+br*.03)*idle}}
-  if(st.carry&&!(st.kick>0)){b[n.hips].position.y-=.025;b[n.spine].rotation.x+=.06;b[n.Larm].rotation.z+=.2;b[n.Rarm].rotation.z-=.2}
-  if(st.slide>0){const q=clamp(st.slide,0,1);b[n.hips].position.y=.97-.5*q;b[n.hips].rotation.x=-.75*q;b[n.spine].rotation.x=.55*q;b[n.Rthigh].rotation.x=-1.05*q;b[n.Rshin].rotation.x=.1;b[n.Lthigh].rotation.x=-.2*q;b[n.Lshin].rotation.x=1.5*q;b[n.Larm].rotation.z=.9*q;b[n.Rarm].rotation.z=-.5*q;b[n.Larm].rotation.x=-.6*q}
-  else g.rotation.z=clamp(st.bank||0,-.22,.22)}
- /* three ways to be glad, by the man: both arms up and jumping (the pose every view has), down on his knees leaning back
-    with his arms wide, or standing with his arms out and his chest to the stand */
- if(st.celebrate&&!st.keeper){const c=st.celebrate,way=actor.index%3;
-  if(way===1){b[n.hips].position.y=.56;b[n.hips].rotation.x=-.3*c;b[n.spine].rotation.x=-.28*c;b[n.head].rotation.x=-.3*c;for(const [s,d] of [['L',1],['R',-1]]){b[n[s+'thigh']].rotation.x=-.22;b[n[s+'thigh']].rotation.z=-d*.2;b[n[s+'shin']].rotation.x=1.95;b[n[s+'foot']].rotation.x=.7;b[n[s+'arm']].rotation.z=d*(1.35+Math.sin(t*5)*.06);b[n[s+'arm']].rotation.x=-.2;b[n[s+'fore']].rotation.x=-.2}}
-  else if(way===2){b[n.hips].position.y=.97;b[n.spine].rotation.x=-.16*c;b[n.head].rotation.x=-.22*c;for(const [s,d] of [['L',1],['R',-1]]){b[n[s+'arm']].rotation.z=d*(1.5+Math.sin(t*3.2)*.1);b[n[s+'arm']].rotation.x=.15;b[n[s+'fore']].rotation.x=-.12;b[n[s+'thigh']].rotation.z=-d*.1}}}
- if(st.look!=null&&!st.celebrate){const y=clamp(st.look,-1.25,1.25);b[n.spine].rotation.y+=y*.22;b[n.head].rotation.y+=y*.62;b[n.head].rotation.x+=clamp(st.lookDown||0,0,.4)}}
 export function makeBall(scene){const canvas=document.createElement('canvas');canvas.width=512;canvas.height=256;const c=canvas.getContext('2d');c.fillStyle='#f4f3e8';c.fillRect(0,0,512,256);for(let row=0;row<4;row++)for(let col=0;col<8;col++){const x=col*64+(row%2)*32,y=row*64+32;c.beginPath();for(let n=0;n<5;n++){const a=n*Math.PI*2/5;c.lineTo(x+19*Math.cos(a),y+19*Math.sin(a))}c.closePath();c.fillStyle='#1a2633';c.fill();c.strokeStyle='#afb4ac';c.lineWidth=2;c.stroke()}const tex=new T.CanvasTexture(canvas);tex.colorSpace=T.SRGBColorSpace;const ball=new T.Mesh(new T.SphereGeometry(.145,20,14),new T.MeshStandardMaterial({map:tex,roughness:.65}));ball.castShadow=true;scene.add(ball);const shadow=new T.Mesh(new T.CircleGeometry(.19,16),new T.MeshBasicMaterial({color:0x08140c,transparent:true,opacity:.16,depthWrite:false}));shadow.rotation.x=-Math.PI/2;scene.add(shadow);return {ball,shadow};}
 
 // Real roster identity and kit colours; bodies remain original generic characters.

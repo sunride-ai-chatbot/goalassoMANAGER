@@ -136,7 +136,7 @@ export function createGame(host,cfg,cb={}){
     for(const p of S.players){g.fillStyle=p.idx===S.ctrl?'#00FF9D':T[p.team].kit;g.beginPath();g.arc(X(p.x),Y(p.y),p.idx===S.ctrl?7:5,0,7);g.fill();if(p.idx!==S.ctrl){g.strokeStyle='rgba(255,255,255,.7)';g.lineWidth=1;g.stroke()}}
     g.fillStyle='#fff';g.beginPath();g.arc(X(S.ball.x),Y(S.ball.y),4,0,7);g.fill()}
   function frame(now){if(disposed)return;raf=requestAnimationFrame(frame);if(!S)return;
-    if(running){acc+=Math.min(.1,(now-last)/1000);last=now;const inp=readInput();let n=0;while(acc>=DT&&n<6){sim.step(DT*pace,inp);inp.pass=inp.lob=inp.sw=inp.tackle=false;inp.shoot=null;acc-=DT;n++}if(n===6)acc=0;events()}
+    if(running){acc+=Math.max(0,Math.min(.1,(now-last)/1000));last=now;const inp=readInput();let n=0;while(acc>=DT&&n<6){sim.step(DT*pace,inp);inp.pass=inp.lob=inp.sw=inp.tackle=false;inp.shoot=null;acc-=DT;n++}if(n===6)acc=0;events()}
     if(disposed)return;hud(now);view.draw(S,now)}
   function start(){sim=createSim({teams:T.map(t=>({name:t.name,k:t.k||1,players:t.players})),human:cfg.human==null?0:cfg.human,half:half*pace /* a slower match is not a longer one */,seed:cfg.seed,kickoff:cfg.kickoff,assist:cfg.assist||0});S=sim.S;api.sim=sim;hide();cb.onStart&&cb.onStart({half})}
   async function boot(){layout();setView(createView2D(stage,T));
@@ -147,5 +147,6 @@ export function createGame(host,cfg,cb={}){
     /* after substitutions at the break: the coach's eleven as it stands now */
     setTeam(i,players){T[i].players=players;sim&&sim.setTeam(i,players)},press,input,pause:pausePanel,hold(v){running=!v;last=performance.now();acc=0},
     /* for a test or a script: advance the match without a clock */
-    advance(seconds,inp){const n=Math.round(seconds/DT);for(let i=0;i<n&&S&&S.phase!=='full'&&S.phase!=='half';i++){sim.step(DT,inp||input);if(inp){inp.pass=inp.lob=inp.sw=inp.tackle=false;inp.shoot=null}}events()}};
+    advance(seconds,inp){const n=Math.round(seconds/DT);for(let i=0;i<n&&S&&S.phase!=='full'&&S.phase!=='half';i++){sim.step(DT,inp||input);if(inp){inp.pass=inp.lob=inp.sw=inp.tackle=false;inp.shoot=null}view&&view.pose&&view.pose(S)}events()},
+    get viewApi(){return view}};
   boot();return api}
