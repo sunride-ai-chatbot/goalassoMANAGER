@@ -20,17 +20,23 @@ import * as T from '../demo3d/vendor/three.js';
 export const BONE={hips:0,spine:1,chest:2,neck:3,head:4,clavL:5,armL:6,foreL:7,handL:8,clavR:9,armR:10,foreR:11,handR:12,thighL:13,shinL:14,footL:15,toeL:16,thighR:17,shinR:18,footR:19,toeR:20};
 const NAMES=Object.keys(BONE),PARENT=[-1,0,1,2,3,2,5,6,7,2,9,10,11,0,13,14,15,0,17,18,19];
 const ARM_A=22*Math.PI/180,AX=Math.sin(ARM_A),AY=-Math.cos(ARM_A);
-export const DIM={upper:.30,fore:.26,hand:.10,thigh:.42,shin:.41,ankle:.09,ballOfFoot:.118,heel:.07,hipX:.098,hipY:.92,shoulderX:.195,shoulderY:1.492,armDir:[AX,AY,0],foot:.13,stand:.955};
+/* The legs are the first body's, to the millimetre: the motion model and its tests stand on them. From the hips up the joints
+   are where the human mesh has them (scripts/build-play-man.py prints them and checks MAN_JOINT against its own), which is
+   where a man has them: the first body's shoulders stood eleven centimetres too high, over legs that were short for it. */
+const MAN_JOINT={neck:[0,1.4883,0.0193],head:[0,1.5855,0.0556],clavL:[0.0229,1.4134,0.0302],armL:[0.1876,1.3831,0.0256]};
+export const DIM={upper:.30,fore:.26,hand:.10,thigh:.42,shin:.41,ankle:.09,ballOfFoot:.118,heel:.07,hipX:.098,hipY:.92,shoulderX:MAN_JOINT.armL[0],shoulderY:MAN_JOINT.armL[1],shoulderZ:MAN_JOINT.armL[2],armDir:[AX,AY,0],foot:.13,stand:.955,height:1.736};
 /* joints, model space (left side; the right is mirrored) */
-const JOINT=(()=>{const j={hips:[0,DIM.stand,0],spine:[0,1.09,0],chest:[0,1.27,0],neck:[0,1.525,0],head:[0,1.60,.004],
-    clavL:[.03,1.50,0],armL:[DIM.shoulderX,DIM.shoulderY,0],thighL:[DIM.hipX,DIM.hipY,0],shinL:[DIM.hipX,DIM.hipY-DIM.thigh,0],footL:[DIM.hipX,DIM.ankle,0],toeL:[DIM.hipX,.032,.118]};
-  j.foreL=[j.armL[0]+AX*DIM.upper,j.armL[1]+AY*DIM.upper,0];j.handL=[j.armL[0]+AX*(DIM.upper+DIM.fore),j.armL[1]+AY*(DIM.upper+DIM.fore),0];
+const JOINT=(()=>{const j={hips:[0,DIM.stand,0],spine:[0,1.09,0],chest:[0,1.27,0],neck:MAN_JOINT.neck,head:MAN_JOINT.head,
+    clavL:MAN_JOINT.clavL,armL:MAN_JOINT.armL,thighL:[DIM.hipX,DIM.hipY,0],shinL:[DIM.hipX,DIM.hipY-DIM.thigh,0],footL:[DIM.hipX,DIM.ankle,0],toeL:[DIM.hipX,.032,.118]};
+  j.foreL=[j.armL[0]+AX*DIM.upper,j.armL[1]+AY*DIM.upper,j.armL[2]];j.handL=[j.armL[0]+AX*(DIM.upper+DIM.fore),j.armL[1]+AY*(DIM.upper+DIM.fore),j.armL[2]];
   for(const k of Object.keys(j))if(k.endsWith('L'))j[k.slice(0,-1)+'R']=[-j[k][0],j[k][1],j[k][2]];return NAMES.map(n=>j[n])})();
 export const REST=JOINT;
-const HEAD_Y=1.714,HEAD_Z=.018;                                               // the middle of the skull
+const HEAD_Y=1.628,HEAD_Z=.058;                                               // the middle of the skull
+/* the lofted body was drawn for the first skeleton; its trunk is carried to this one: where a height of it is now, and how far forward */
+const TYK=[[.8,.8],[1.019,1.019],[1.29,1.215],[1.44,1.335],[1.498,1.39],[1.549,1.438],[1.563,1.452],[1.59,1.49],[1.634,1.545],[2,1.9]],TY=y=>{for(let i=1;i<TYK.length;i++)if(y<=TYK[i][0]){const a=TYK[i-1],b=TYK[i];return a[1]+(b[1]-a[1])*(y-a[0])/(b[0]-a[0])}return y},TZ=y=>y<1.2?0:y<1.4?(y-1.2)/.2*.024:.024+Math.min(1,(y-1.4)/.15)*.022;
 
 /* zones of the surface: what a vertex is made of. A player's colours are a palette over these, so one geometry serves a team. */
-export const ZONE={skin:0,shirt:1,trim:2,shorts:3,sock:4,boot:5,sole:6,hair:7,eye:8,glove:9,band:10,brow:11,lip:12};
+export const ZONE={skin:0,shirt:1,trim:2,shorts:3,sock:4,boot:5,sole:6,hair:7,eye:8,glove:9,band:10,brow:11,lip:12,hand:13,arm:14,white:15};
 
 function build(keeper){const P=[],Z=[],SI=[],SW=[],I=[];
   const vert=(x,y,z,zone,w)=>{P.push(x,y,z);Z.push(zone);const a=[0,0,0,0],b=[0,0,0,0];let s=0;for(let i=0;i<w.length&&i<4;i++){a[i]=w[i][0];b[i]=w[i][1];s+=w[i][1]}for(let i=0;i<4;i++)b[i]/=s||1;SI.push(...a);SW.push(...b);return P.length/3-1};
@@ -49,14 +55,14 @@ function build(keeper){const P=[],Z=[],SI=[],SW=[],I=[];
     [1.29,.180,.127,.112,.012,.84,ST,ch],[1.37,.190,.133,.119,.012,.84,ST,ch],[1.44,.200,.120,.121,.006,.80,ST,ch,.35],[1.498,.205,.094,.110,0,.78,ST,ch,.85],
     [1.528,.150,.081,.101,-.004,.92,ST,ch,.5],[1.548,.100,.072,.085,-.004,1,ST,mix(H.chest,H.neck,.4),.12],[1.549,.100,.072,.085,-.004,1,TR,mix(H.chest,H.neck,.4)],
     [1.562,.083,.068,.078,-.002,1,TR,mix(H.chest,H.neck,.5)],[1.563,.071,.064,.071,0,1,SK,mix(H.chest,H.neck,.6)],[1.590,.065,.061,.067,.004,1,SK,[[H.neck,1]]],[1.634,.061,.059,.063,.010,1,SK,mix(H.neck,H.head,.5)]];
-  let prev=-1;for(const [y,rx,zf,zb,zo,e,zone,w,sh] of trunk){const s=P.length/3;for(let k=0;k<NT;k++){const a=k/NT*Math.PI*2,c=Math.cos(a),sn=Math.sin(a);
+  let prev=-1;for(const [y0,rx,zf,zb,zo0,e,zone,w,sh] of trunk){const s=P.length/3,y=TY(y0),zo=zo0+TZ(y);for(let k=0;k<NT;k++){const a=k/NT*Math.PI*2,c=Math.cos(a),sn=Math.sin(a);
       /* the hollow of the spine down the back, and of the breastbone down the chest */
-      const groove=1-.07*Math.pow(Math.abs(sn),6)*(y>1.05&&y<1.46?1:0),x=rx*se(c,e);
+      const groove=1-.07*Math.pow(Math.abs(sn),6)*(y0>1.05&&y0<1.46?1:0),x=rx*se(c,e);
       /* the shoulder line belongs to the collar-bones as well as to the chest: it rises when an arm does */
       let ww=w;if(sh){const t=Math.min(1,Math.max(0,(Math.abs(x)-.06)/.11)),k2=sh*t*t*(3-2*t);if(k2>.01)ww=[[H.chest,1-k2],[x>0?H.clavL:H.clavR,k2]]}vert(x,y,zo+(sn>=0?zf:zb)*se(sn,e)*groove,zone,ww)}if(prev>=0)band(prev,s,NT);else{const c=vert(0,y-.03,zo-.006,zone,w);fan(c,s,NT,true)}prev=s}
 
   /* ---- the head: latitude rings on an ellipsoid, narrowed to a jaw, with the nose as the one feature that is geometry */
-  { const cy=HEAD_Y,cz=HEAD_Z,rx=.084,ry=.122,rz=.106,NH=18,LAT=12;let pr=-1;
+  { const cy=HEAD_Y,cz=HEAD_Z,rx=.079,ry=.110,rz=.100,NH=18,LAT=12;let pr=-1;
     for(let i=0;i<=LAT;i++){const ph=-Math.PI/2+Math.PI*i/LAT,cp=Math.cos(ph),sp=Math.sin(ph);if(i===0){pr=vert(0,cy-ry*.93,cz+.014,SK,[[H.head,1]]);continue}
       if(i===LAT){const c=vert(0,cy+ry,cz-.006,ZONE.hair,[[H.head,1]]);fan(c,pr,NH,true);break}   /* (the crown faced inward: a hole in the top of every head, which nobody saw until a man lay on the grass) */
       const s=P.length/3;for(let k=0;k<NH;k++){const a=k/NH*Math.PI*2,c=Math.cos(a),sn=Math.sin(a);let x=rx*cp*c,y=cy+ry*sp,z=cz+rz*cp*sn;
@@ -78,9 +84,9 @@ function build(keeper){const P=[],Z=[],SI=[],SW=[],I=[];
   /* ---- a limb: rings round an axis that points straight down from a joint; the arm is then turned out to where an arm rests.
      A row: distance down the axis, radius across, radius front to back, how far the section sits in front of the axis, zone, weights,
      and (the hand) a turn about the axis */
-  const limb=(x0,y0,n,rows,turn)=>{let pr=-1,first=-1;for(const [d,rx,rz,zo,zone,w,xo,tw] of rows){const s=P.length/3,ct=Math.cos((tw||0)*Math.sign(x0)),st=Math.sin((tw||0)*Math.sign(x0));for(let k=0;k<n;k++){const a=k/n*Math.PI*2,ex=rx*Math.cos(a),ez=zo+rz*Math.sin(a);let x=(xo||0)+ex*ct-ez*st,y=-d,z=ex*st+ez*ct;
-        if(turn){const c=Math.cos(turn),sn=Math.sin(turn),xx=x*c-y*sn,yy=x*sn+y*c;x=xx;y=yy}vert(x0+x,y0+y,z,zone,w)}if(pr>=0)band(pr,s,n,true);else first=s;pr=s}return [first,pr]};
-  const endCap=(ring,n,d,x0,y0,zo,zone,w,turn,flip)=>{let x=0,y=-d;if(turn){const c=Math.cos(turn),sn=Math.sin(turn),xx=x*c-y*sn,yy=x*sn+y*c;x=xx;y=yy}const c=vert(x0+x,y0+y,zo,zone,w);fan(c,ring,n,flip)};
+  const limb=(x0,y0,n,rows,turn,z0=0)=>{let pr=-1,first=-1;for(const [d,rx,rz,zo,zone,w,xo,tw] of rows){const s=P.length/3,ct=Math.cos((tw||0)*Math.sign(x0)),st=Math.sin((tw||0)*Math.sign(x0));for(let k=0;k<n;k++){const a=k/n*Math.PI*2,ex=rx*Math.cos(a),ez=zo+rz*Math.sin(a);let x=(xo||0)+ex*ct-ez*st,y=-d,z=ex*st+ez*ct;
+        if(turn){const c=Math.cos(turn),sn=Math.sin(turn),xx=x*c-y*sn,yy=x*sn+y*c;x=xx;y=yy}vert(x0+x,y0+y,z0+z,zone,w)}if(pr>=0)band(pr,s,n,true);else first=s;pr=s}return [first,pr]};
+  const endCap=(ring,n,d,x0,y0,zo,zone,w,turn,flip,z0=0)=>{zo+=z0;let x=0,y=-d;if(turn){const c=Math.cos(turn),sn=Math.sin(turn),xx=x*c-y*sn,yy=x*sn+y*c;x=xx;y=yy}const c=vert(x0+x,y0+y,zo,zone,w);fan(c,ring,n,flip)};
 
   for(const sd of [1,-1]){const L=sd>0,thigh=L?H.thighL:H.thighR,shin=L?H.shinL:H.shinR,foot=L?H.footL:H.footR,toe=L?H.toeL:H.toeR,arm=L?H.armL:H.armR,fore=L?H.foreL:H.foreR,hand=L?H.handL:H.handR,clav=L?H.clavL:H.clavR;
     const hx=sd*DIM.hipX,NL=12,th=[[thigh,1]],sn_=[[shin,1]];
@@ -103,7 +109,7 @@ function build(keeper){const P=[],Z=[],SI=[],SW=[],I=[];
       [.141,.055,.058,0,CU,am],[.152,.055,.058,0,CU,am],[.153,.050,.053,.002,SL,am],[.20,.049,.052,.003,SL,am],[.262,.043,.045,0,SL,mix(arm,fore,.2)],[.30,.040,.042,-.002,SL,mix(arm,fore,.5)],[.335,.042,.044,0,SL,mix(arm,fore,.8)],
       [.38,.044,.046,.002,SL,fo],[.45,.038,.039,.002,SL,fo],[.525,.029,.031,0,keeper?TR:SL,mix(fore,hand,.35)],
       [.555,.022*g,.033*g,.004,GL,hd,0,.7],[.598,.026*g,.043*g,.008,GL,hd,0,.7],[.645,.025*g,.043*g,.008,GL,hd,0,.7],[.688,.020*g,.035*g,.006,GL,hd,0,.7]];
-    const [first,last]=limb(sx,sy,NA,rowsA,turn);endCap(last,NA,.716,sx,sy,.006,GL,hd,turn,false);endCap(first,NA,-.005,sx,sy,0,ST,mix(clav,arm,.5),turn,true);
+    const [first,last]=limb(sx,sy,NA,rowsA,turn,DIM.shoulderZ);endCap(last,NA,.716,sx,sy,.006,GL,hd,turn,false,DIM.shoulderZ);endCap(first,NA,-.005,sx,sy,0,ST,mix(clav,arm,.5),turn,true,DIM.shoulderZ);
   }
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(P,3));g.setAttribute('skinIndex',new T.Uint16BufferAttribute(SI,4));g.setAttribute('skinWeight',new T.Float32BufferAttribute(SW,4));g.setIndex(I);g.computeVertexNormals();
   g.userData.zone=Uint8Array.from(Z);g.computeBoundingSphere();g.boundingSphere.radius=1.6;g.boundingSphere.center.set(0,.9,0);return g}
@@ -113,9 +119,94 @@ const SKINS=['#f0c8a6','#e8b996','#d9a47c','#c98f66','#a8714c','#8a5a3c','#6b453
 const hash=n=>{let h=(Math.imul((n|0)+0x9e3779b9,2654435761)>>>0);h^=h>>>15;h=Math.imul(h,2246822519)>>>0;h^=h>>>13;return h>>>0};
 const lum=c=>.299*c.r+.587*c.g+.114*c.b;
 
+/* ---- the human surface --------------------------------------------------------------------------------------------------
+   assets/play/man.bin, made by scripts/build-play-man.py from the MakeHuman base mesh (public domain, CC0): a real body — a
+   head with ears and a nose, hands with fingers, calves, collar-bones — fitted to the skeleton above and dressed in a kit cut
+   from its own surface. It is loaded once (loadMan), and from then on makeBody gives every man this surface; until then, in a
+   browser that could not fetch it, and in the tests (which have no file to fetch), he is the lofted body below, which also
+   stays as what throws his shadow. One geometry serves every man of a kind: what differs between two men is a palette of
+   sixteen colours and a number, which are uniforms, and the cut of his hair (four geometries). The shader draws the collar,
+   the cuffs, the band on the sock and the hem of the shorts from each vertex's distance to its garment's edge, so they are
+   sharp at any size, and the number on his back from his own rest position, so it lies in the cloth and moves with it. */
+let MAN=null,MAN_TRY=null;
+export const manReady=()=>!!MAN;
+export function parseMan(buf){try{const dv=new DataView(buf);if(dv.getUint32(0,true)!==0x4e414d47)return null;const jl=dv.getUint32(8,true),head=JSON.parse(new TextDecoder().decode(new Uint8Array(buf,12,jl))),base=12+jl;
+    /* a surface fitted to another skeleton is not this one's */
+    for(const n of NAMES){const a=head.joint&&head.joint[n],b=JOINT[BONE[n]];if(!a||Math.abs(a[0]-b[0])+Math.abs(a[1]-b[1])+Math.abs(a[2]-b[2])>3e-3)return null}
+    const part=(name,Type)=>{const [o,l]=head.buffers[name];return new Type(buf.slice(base+o,base+o+l))},p16=part('position',Int16Array),n=head.vertices,pos=new Float32Array(n*3);for(let i=0;i<n*3;i++)pos[i]=p16[i]*head.unit;
+    return {head,n,pos,nrm:part('normal',Int8Array),si:part('skinIndex',Uint8Array),sw:part('skinWeight',Uint8Array),info:part('info',Uint8Array),index:part('index',Uint16Array),geo:{}}}catch(e){return null}}
+export function loadMan(url){if(MAN)return Promise.resolve(true);if(MAN_TRY)return MAN_TRY;
+  const wait=new Promise(r=>setTimeout(()=>r(false),9000)),get=(async()=>{try{const r=await fetch(url||new URL('./man.bin',import.meta.url));if(!r.ok)return false;MAN=parseMan(await r.arrayBuffer());return !!MAN}catch(e){return false}})();
+  return MAN_TRY=Promise.race([get,wait]).then(ok=>{if(!ok)MAN_TRY=null;return ok})}
+export function useMan(buf){MAN=buf?parseMan(buf):null;return !!MAN}      /* (for a page or a test that has the bytes already; nothing puts the lofted body back) */
+const HAIR_VOL=[0,.005,.013,.009],HAIR_TOP=[0,.003,.012,.034];
+function manGeo(keeper,cut){const key=(keeper?'k':'p')+cut;if(MAN.geo[key])return MAN.geo[key];const {n,pos,info,head}=MAN,p=new Float32Array(pos),sk=head.skull,vol=HAIR_VOL[cut],top=HAIR_TOP[cut];
+  for(let i=0;i<n;i++){const j=i*3;
+    if(info[i*4+3]){const x=p[j]-sk[0],y=p[j+1]-sk[1],z=p[j+2]-sk[2],L=Math.hypot(x,y,z)||1,up=Math.max(0,y/L),k=vol+top*up*up;p[j]+=x/L*k;p[j+1]+=y/L*k;p[j+2]+=z/L*k}     /* the cut of his hair: the layer over his scalp, pushed out from the middle of the skull */
+    else if(keeper&&info[i*4]===ZONE.hand){const w=JOINT[p[j]>0?BONE.handL:BONE.handR];for(let k=0;k<3;k++)p[j+k]=w[k]+(p[j+k]-w[k])*1.2}}                                    /* a keeper's gloves are his hands, a fifth larger */
+  const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(p,3));g.setAttribute('normal',new T.BufferAttribute(MAN.nrm,3,true));g.setAttribute('skinIndex',new T.BufferAttribute(MAN.si,4));g.setAttribute('skinWeight',new T.BufferAttribute(MAN.sw,4,true));
+  g.setAttribute('aInfo',new T.BufferAttribute(info,4));g.setIndex(new T.BufferAttribute(MAN.index,1));g.boundingSphere=new T.Sphere(new T.Vector3(0,.9,0),1.6);return MAN.geo[key]=g}
+/* a texture of soft noise for the folds of cloth and the lie of hair (made without a page: three channels at three scales) */
+let FOLDS=null;
+function foldsTexture(){if(FOLDS)return FOLDS;const N=128,d=new Uint8Array(N*N*4);let s=77123;const r=()=>{s=(Math.imul(s,1664525)+1013904223)>>>0;return s/4294967296};
+  const lat=n=>{const a=new Float32Array(n*n);for(let i=0;i<a.length;i++)a[i]=r();return (u,v)=>{const fx=u*n,fy=v*n,x0=Math.floor(fx)%n,y0=Math.floor(fy)%n,x1=(x0+1)%n,y1=(y0+1)%n,tx=fx-Math.floor(fx),ty=fy-Math.floor(fy),sx=tx*tx*(3-2*tx),sy=ty*ty*(3-2*ty);return (a[y0*n+x0]*(1-sx)+a[y0*n+x1]*sx)*(1-sy)+(a[y1*n+x0]*(1-sx)+a[y1*n+x1]*sx)*sy}},A=lat(5),B2=lat(11),C=lat(23),D=lat(47);
+  for(let j=0;j<N;j++)for(let i=0;i<N;i++){const k=(j*N+i)*4,u=i/N,v=j/N;d[k]=(A(u,v)*.6+B2(u,v)*.4)*255;d[k+1]=(B2(u,v)*.5+C(u,v)*.5)*255;d[k+2]=(C(u,v)*.45+D(u,v)*.55)*255;d[k+3]=255}
+  const t=new T.DataTexture(d,N,N,T.RGBAFormat);t.wrapS=t.wrapT=T.RepeatWrapping;t.magFilter=T.LinearFilter;t.minFilter=T.LinearMipmapLinearFilter;t.generateMipmaps=true;t.needsUpdate=true;return FOLDS=t}
+const MAN_VS_PARS='attribute vec4 aInfo;varying vec4 vInfo;varying vec3 vRest;varying vec3 vRestN;\n',MAN_VS_MAIN='\n vInfo=aInfo;vRest=position;vRestN=normal;\n';
+const MAN_FS_PARS=`uniform vec3 uPal[16];uniform vec3 uTrim[3];uniform vec3 uNumS;uniform vec4 uNumC;uniform sampler2D uNum,uFolds;uniform float uRim,uLong;varying vec4 vInfo;varying vec3 vRest;varying vec3 vRestN;
+float manFold(){vec3 f=texture2D(uFolds,vRest.xy*vec2(1.3,3.4)+vRest.z*.5).rgb,g=texture2D(uFolds,vec2(vRest.x+vRest.z*.6,vRest.y)*vec2(4.,9.)).rgb;return f.r*.7+f.g*.22+g.g*.08;}
+vec3 manBump(vec3 N,float h,float amp){vec3 px=dFdx(-vViewPosition),py=dFdy(-vViewPosition);float hx=dFdx(h),hy=dFdy(h);vec3 r1=cross(py,N),r2=cross(N,px);float det=dot(px,r1);return normalize(abs(det)*N-amp*sign(det)*(hx*r1+hy*r2));}
+`;
+const MAN_FS_COLOR=`
+ int mz=int(vInfo.x+.5);vec3 mc=uPal[mz];float me=vInfo.y*.0005,ma=max(fwidth(me),.0004),mao=vInfo.z/255.,mcloth=0.,mrough=.62,mrim=1.;
+ if(mz==1){mcloth=1.;mrough=.80;
+   mc=mix(mc,uTrim[0],1.-smoothstep(.017-ma,.017+ma,me));                                           /* the collar and the cuffs */
+   /* his number, on his back: where he is in his own rest pose says where on the cloth this is */
+   if(vRestN.z<-.25&&uNumC.a>0.){vec2 nu=vec2(.5-vRest.x/.25,(vRest.y-1.125)/.25);if(nu.x>0.&&nu.x<1.&&nu.y>0.&&nu.y<1.){float na=texture2D(uNum,nu).a;mc=mix(mc,uNumC.rgb,na*smoothstep(-.25,-.5,vRestN.z));}}}
+ else if(mz==3){mcloth=1.;mrough=.78;mc=mix(mc,uTrim[1],1.-smoothstep(.013-ma,.013+ma,me));
+   if(vRestN.z>.3&&uNumC.a>0.){vec2 nu=vec2((vRest.x-.045)/.085,(vRest.y-.695)/.085);if(nu.x>0.&&nu.x<1.&&nu.y>0.&&nu.y<1.)mc=mix(mc,uNumS,texture2D(uNum,nu).a*.92);}}   /* and small on the front of his shorts */
+ else if(mz==4){mcloth=.5;mrough=.84;mc=mix(mc,uTrim[2],(1.-smoothstep(.034-ma,.034+ma,me))*smoothstep(.006-ma,.006+ma,me));}
+ else if(mz==7){float hs=texture2D(uFolds,vec2(atan(vRest.x,vRest.z+.0001)*2.2,vRest.y*3.)*vec2(9.,1.6)).b;mc*=.78+.44*hs;mrough=.62;mrim=.35;}                                  /* hair has a lie */
+ else if(mz==5){mrough=.38;}else if(mz==6){mrough=.7;}else if(mz==8){mrough=.2;}else if(mz==15){mrough=.3;}else if(mz==9){mrough=.7;mcloth=.3;}
+ else if(mz==14&&uLong>.5){mcloth=.6;mrough=.8;}
+ else if(mz==0||mz==13||mz==14||mz==12||mz==11){mrough=.58;if(mz!=11)mc*=vec3(.90,.86,.84);}                         /* skin under a lamp: it is the palest thing on the pitch and the first to burn out */
+ float mfold=mcloth>0.?manFold():.5;
+ diffuseColor.rgb=mc*(mcloth>0.?(.95+.10*mfold):1.)*mix(1.,mao,.62);
+`;
+function manMaterial(u){const m=new T.MeshStandardMaterial({roughness:.7,metalness:0,envMapIntensity:1.05});m.userData.u=u;
+  m.onBeforeCompile=sh=>{Object.assign(sh.uniforms,u);
+    sh.vertexShader=MAN_VS_PARS+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>'+MAN_VS_MAIN);
+    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\n'+MAN_FS_PARS).replace('#include <color_fragment>','#include <color_fragment>'+MAN_FS_COLOR)
+      .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n roughnessFactor=mrough;')
+      .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n if(mcloth>0.)normal=manBump(normal,mfold,.0045*mcloth);')
+      /* the shade he keeps on himself takes the light of the sky and of the stands more than a lamp's, and a cold edge of light stands him off the grass */
+      .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n {float rimF=pow(1.-clamp(dot(normalize(vViewPosition),normal),0.,1.),3.2);totalEmissiveRadiance+=vec3(.46,.60,.82)*rimF*uRim*mao*mrim*(.35+.65*clamp(normal.y*.5+.5,0.,1.));}')
+      .replace('#include <lights_fragment_end>','#include <lights_fragment_end>\n reflectedLight.indirectDiffuse*=mao;reflectedLight.indirectSpecular*=mao*mao;')};
+  m.customProgramCacheKey=()=>'play-man-1';return m}
+const lin=c=>new T.Color(c);
+function makeMan(opts,id,h,keeper){const cut=opts.cut!=null?opts.cut:opts.hair?1+(h>>>5)%3:[1,1,2,0,1,2,3,1,2,1,0,2][(h>>>5)%12],geo=manGeo(keeper,cut);
+  const bones=NAMES.map(n=>{const b=new T.Bone();b.name=n;return b});bones.forEach((b,i)=>{const p=PARENT[i],j=JOINT[i];if(p<0)b.position.set(j[0],j[1],j[2]);else{const q=JOINT[p];b.position.set(j[0]-q[0],j[1]-q[1],j[2]-q[2]);bones[p].add(b)}});
+  const pal=new Float32Array(48),trims=new Float32Array(9),numC=new T.Vector4(1,1,1,0),u={uPal:{value:pal},uTrim:{value:trims},uNumC:{value:numC},uNumS:{value:new T.Color(1,1,1)},uNum:{value:null},uFolds:{value:foldsTexture()},uRim:{value:opts.rim!=null?opts.rim:.3},uLong:{value:keeper?1:0}};
+  const mat=manMaterial(u),mesh=new T.SkinnedMesh(geo,mat);mesh.castShadow=true;mesh.frustumCulled=false;const group=new T.Group();group.add(bones[0]);group.add(mesh);group.updateMatrixWorld(true);mesh.bind(new T.Skeleton(bones));
+  const body={group,mesh,bones,keeper,id,cut,hi:true,zone:MAN.info,col:pal,
+    paint(o){const kit=lin(o.kit||'#c8102e'),trim=lin(o.trim||'#ffffff'),skin=lin(o.skin||SKINS[h%SKINS.length]),hair0=lin(o.hair||HAIRS[(h>>>9)%HAIRS.length]),hair=cut===0?skin.clone().lerp(hair0,.5):hair0;
+      const shorts=lin(o.shorts||(Math.abs(lum(kit)-lum(trim))<.12?(lum(kit)>.5?'#1c2430':'#f1f1ee'):o.trim||'#ffffff')),socks=lin(o.socks||o.kit||'#c8102e'),boot=lin(o.boots||BOOTS[(h>>>13)%BOOTS.length]),glove=lin(o.glove||'#f4f6f2');
+      const P=[skin,kit,trim,shorts,socks,boot,boot.clone().multiplyScalar(.3),hair,lin('#2a1a10'),glove,lin('#ffd23a'),cut===0?skin.clone().multiplyScalar(.5):hair.clone().lerp(skin,.2),skin.clone().multiply(lin('#c98a84')).lerp(skin,.45),keeper?glove:skin,keeper?kit:skin,lin('#d9d6cf')];
+      P.forEach((c,i)=>{pal[i*3]=c.r;pal[i*3+1]=c.g;pal[i*3+2]=c.b});
+      /* the trim: the collar and cuffs in the club's second colour; the hem of the shorts in the shirt's unless they are the shirt's colour already; a band on the sock */
+      const tS=trim,tH=Math.abs(lum(shorts)-lum(kit))<.08?trim:kit,tK=Math.abs(lum(socks)-lum(trim))<.08?shorts:trim;[tS,tH,tK].forEach((c,i)=>{trims[i*3]=c.r;trims[i*3+1]=c.g;trims[i*3+2]=c.b});
+      const nc=lin(o.numberColor||(lum(kit)>.36?'#14263d':'#fff6e2'));numC.set(nc.r,nc.g,nc.b,u.uNum.value?1:0);u.uNumS.value.copy(lin(lum(shorts)>.36?'#14263d':'#fff6e2'));this.kitLum=lum(kit);this.skin=skin;this.long=keeper;return this}};
+  if(opts.number!=null&&typeof document!=='undefined'){const cv=document.createElement('canvas');cv.width=cv.height=128;const x=cv.getContext('2d');x.clearRect(0,0,128,128);x.fillStyle='#fff';x.font='900 '+(String(opts.number).length>1?86:100)+'px "Arial Narrow", Arial, sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText(String(opts.number),64,70);
+    const tx=new T.CanvasTexture(cv);tx.anisotropy=4;u.uNum.value=tx;body.numberTex=tx}
+  body.paint(opts);
+  /* what throws his shadow, and what a far or slow picture may draw instead of him: the lofted body on the same bones */
+  body.shadowGeometry=BASE[keeper?'k':'p']||(BASE[keeper?'k':'p']=build(keeper));
+  body.dispose=()=>{mat.dispose();mesh.skeleton.dispose();if(body.numberTex)body.numberTex.dispose()};return body}
+
 /* opts: {id, kit, trim, shorts, socks, skin, hair, cut (0 shaved, 1 short, 2 full, 3 high), boots, keeper, glove, number,
    captain}. Whatever is not given is dealt from the id, so a man looks the same in every match. Returns {group, mesh, bones…}. */
-export function makeBody(opts={}){const keeper=!!opts.keeper,base=BASE[keeper?'k':'p']||(BASE[keeper?'k':'p']=build(keeper)),geo=new T.BufferGeometry(),id=opts.id|0,h=hash(id);
+export function makeBody(opts={}){const keeper=!!opts.keeper,id=opts.id|0,h=hash(id);if(MAN&&!opts.plain)return makeMan(opts,id,h,keeper);
+  const base=BASE[keeper?'k':'p']||(BASE[keeper?'k':'p']=build(keeper)),geo=new T.BufferGeometry();
   for(const k of ['normal','skinIndex','skinWeight'])geo.setAttribute(k,base.getAttribute(k));geo.setIndex(base.getIndex());geo.boundingSphere=base.boundingSphere;
   const zone=base.userData.zone,col=new Float32Array(zone.length*3);geo.setAttribute('color',new T.BufferAttribute(col,3));
   /* the cut of his hair: the head's hair vertices pushed out from the middle of the skull */
@@ -137,7 +228,7 @@ export function makeBody(opts={}){const keeper=!!opts.keeper,base=BASE[keeper?'k
   body.dispose=()=>{mat.dispose();mesh.skeleton.dispose();if(body.numberMesh){body.numberMesh.geometry.dispose();body.numberMesh.material.map.dispose();body.numberMesh.material.dispose()}};
   /* the number on his back rides the chest, dark on a light shirt and light on a dark one */
   if(opts.number!=null&&typeof document!=='undefined'){const cv=document.createElement('canvas');cv.width=cv.height=128;const x=cv.getContext('2d');x.clearRect(0,0,128,128);x.fillStyle=opts.numberColor||(body.kitLum>.42?'#14263d':'#fff6e2');x.font='900 96px Arial, sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText(String(opts.number),64,70);
-    const tx=new T.CanvasTexture(cv);tx.colorSpace=T.SRGBColorSpace;const pl=new T.Mesh(new T.PlaneGeometry(.2,.2),new T.MeshBasicMaterial({map:tx,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-3}));pl.position.set(0,1.355-JOINT[BONE.chest][1],-.128);pl.rotation.y=Math.PI;bones[BONE.chest].add(pl);body.numberMesh=pl}
+    const tx=new T.CanvasTexture(cv);tx.colorSpace=T.SRGBColorSpace;const pl=new T.Mesh(new T.PlaneGeometry(.2,.2),new T.MeshBasicMaterial({map:tx,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-3}));pl.position.set(0,1.262-JOINT[BONE.chest][1],-.106);pl.rotation.y=Math.PI;bones[BONE.chest].add(pl);body.numberMesh=pl}
   return body}
 
 /* What a referee and his assistants carry: hung on a hand bone (body.bones[BONE.handR]), where a limb points along its own -y.

@@ -212,7 +212,7 @@ export function createMotion(body,opts={}){const bn=body.bones,idh=hash(body.id|
      pushed ahead with a touch, rolls, and he arrives at it with the same foot a stride or two later. So the picture has its own
      ball while he owns it (m.ball, with m.ballOn), in step with his feet; the view draws that one and goes back to the
      simulation's the moment the ball is free. The two are never more than a stride apart. */
-  const BL={on:false,x:0,y:BALL_R,z:.36,q:1,T:.6,A:0,from:null,ft:0,fT:.16,hold:0,over:0,l:new V3()},OVER=new V3(0,1.84+BALL_R+.05,-.03);   // (OVER: where a ball is held for a throw-in, in his frame)
+  const BL={on:false,x:0,y:BALL_R,z:.36,q:1,T:.6,A:0,from:null,ft:0,fT:.16,hold:0,over:0,l:new V3()},OVER=new V3(0,DIM.height+BALL_R+.05,-.03);   // (OVER: where a ball is held for a throw-in, in his frame)
   function ballLayer(s,dt){if(!s.has){BL.on=false;m.ballOn=false;BL.hold=0;BL.over=0;BL.from=null;return}   /* (the ball he was receiving is gone with the rest: left set, a first touch that was cut short went on for ever, with his other foot held where it stood while he walked away from it) */
     const sp=m.speed,sg=m.kickSide?-1:1,f=m.feet[m.kickSide],k=dt>0?dt:1;
     if(!BL.on){BL.on=true;BL.q=1;BL.A=0;BL.x=sg*.085;BL.z=.36;BL.hold=s.hold?1:0;BL.over=s.over?1:0;/* where it came to him from, if it came from near: a ball won off another man's feet was never on its way to him, and the last place it had been free can be the other end of the pitch */

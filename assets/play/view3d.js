@@ -12,12 +12,14 @@
 import * as T from '../demo3d/vendor/three.js';
 import {buildWorld,animateNet} from '../demo3d/world.js';
 import {makeBall} from '../demo3d/actors.js';
-import {makeBody,makeFlag,makeCard,BONE} from './body.js';
+import {makeBody,makeFlag,makeCard,BONE,loadMan} from './body.js';
 import {createMotion,drive,driveRef,driveGone} from './motion.js';
 import {MASTS,createShadows,groundMaterial,createPost,noiseTexture} from './look.js';
 
-const LAMP=2.1;                                 // how bright one bank of lamps is on a man (the ground has its own measure, in look.js)
-const PS=1.1;                                   // a man is drawn a tenth larger than life: he has to be read on a phone
+const LAMP=1.5;                                 // how bright one bank of lamps is on a man (the ground has its own measure, in look.js)
+/* the men's own surface is a file (body.js, loadMan); whoever makes this view waits for it, and gets the lofted body if it does not come */
+export const ready=loadMan();
+const PS=1.16;                                  // a man is drawn a sixth larger than life: he has to be read on a phone (he is 1.72 m by his legs, and stands two metres on the screen's pitch)
 const BR=.135;                                  // and the ball a fifth larger (it used to be half as large again, which is a beach ball at a man's feet)
 const ctx={ball:null,own:null,live:false,scorer:null,goalT:0,drawn:null,cam:null,free:false,fkT:-1,S:null};
 const QKEY='goalasso.play.q',stored=()=>{try{return +localStorage.getItem(QKEY)||0}catch(e){return 0}};
@@ -77,7 +79,7 @@ export function createView3D(stage,teams,opts={}){
   /* what throws a shadow besides the men: the ball and the frames of the two goals */
   const ballSh=new T.Mesh(new T.SphereGeometry(BR,12,8),shadows.material);shadows.scene.add(ballSh);
   { const pg=new T.CylinderGeometry(.065,.065,2.44,6),cg=new T.CylinderGeometry(.065,.065,7.32,6);for(const e of [-1,1]){for(const z of [-3.66,3.66]){const m=new T.Mesh(pg,shadows.material);m.position.set(e*52.5,1.22,z);shadows.scene.add(m)}const c=new T.Mesh(cg,shadows.material);c.rotation.x=Math.PI/2;c.position.set(e*52.5,2.44,0);shadows.scene.add(c)} }
-  const caster=body=>{const px=new T.SkinnedMesh(body.mesh.geometry,shadows.material);px.bind(body.mesh.skeleton,body.mesh.bindMatrix);px.frustumCulled=false;px.matrixAutoUpdate=false;px.matrixWorldAutoUpdate=false;shadows.scene.add(px);return px};
+  const caster=body=>{const px=new T.SkinnedMesh(body.shadowGeometry||body.mesh.geometry,shadows.material);px.bind(body.mesh.skeleton,body.mesh.bindMatrix);px.frustumCulled=false;px.matrixAutoUpdate=false;px.matrixWorldAutoUpdate=false;shadows.scene.add(px);return px};
   ball.ball.scale.setScalar(BR/.145);ball.shadow.scale.setScalar(BR/.145);ball.shadow.material.opacity=.3;
   const glowTex=canvasTex(64,64,(c,w,h)=>{const q=c.createRadialGradient(w/2,h/2,0,w/2,h/2,w/2);q.addColorStop(0,'rgba(255,255,255,.9)');q.addColorStop(.3,'rgba(255,255,255,.28)');q.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=q;c.fillRect(0,0,w,h)});
   const glow=new T.Sprite(new T.SpriteMaterial({map:glowTex,blending:T.AdditiveBlending,depthWrite:false,transparent:true,opacity:.3,fog:false}));glow.scale.set(.95,.95,1);glow.renderOrder=5;scene.add(glow);
@@ -91,7 +93,8 @@ export function createView3D(stage,teams,opts={}){
   /* how sharp the picture is. It begins at twice the screen's own points with shadows, which is what makes it look drawn and not
      enlarged, and steps down by itself within a couple of seconds when the phone cannot keep twenty-six frames a second (it
      used to begin at 1.15 without shadows on every phone, whatever the phone could do). */
-  const LEVELS=[[2,true],[1.5,true],[1.15,false],[.85,false]],v=new T.Vector3();   /* how many points to a screen point, and whether the light is the full one (four real shadows, bloom, the film curve) */
+  const LEVELS=[[2,true,true],[1.5,true,true],[1.15,false,true],[.85,false,false]],v=new T.Vector3();   /* how many points to a screen point, whether the light is the full one (four real shadows, bloom, the film curve), and whether the men are the human surface or the lofted one */
+  let plain=!LEVELS[level][2];
   function present(){if(fx){scene.updateMatrixWorld();for(const a of actors.values())if(a.px)a.px.matrixWorld.copy(a.body.mesh.matrixWorld);ballSh.position.copy(drawn);shadows.render(camera);post.render(scene,camera,time)}else renderer.render(scene,camera)}
   function quality(){renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,LEVELS[level][0]));fx=!!post&&LEVELS[level][1];resize();
     if(fx){renderer.getDrawingBufferSize(bufSize);post.setSize(bufSize.x,bufSize.y);shadows.setSize(bufSize.x,bufSize.y)}
@@ -103,14 +106,14 @@ export function createView3D(stage,teams,opts={}){
     if(!a){const t=teams[p.team],look=(t.looks&&t.looks[p.pid])||{};
       /* no two men are one height, and a keeper is a tall one */
       const h=((Math.imul((p.pid|0)+17,2654435761)>>>0)%1000)/1000,size=PS*(.962+h*.085)*(p.gk?1.03:1);
-      const body=makeBody({id:p.pid,keeper:p.gk,kit:p.gk?(t.gkKit||'#f2c230'):t.kit,trim:p.gk?'#1b2430':(t.trim||'#ffffff'),shorts:p.gk?'#1b2430':t.shorts,socks:p.gk?(t.gkKit||'#f2c230'):t.socks,number:p.number,skin:look.skin,hair:look.hair,cut:look.cut});
-      body.group.scale.setScalar(size);body.mesh.material.onBeforeCompile=RIM;body.mesh.material.customProgramCacheKey=()=>'play-rim-2';scene.add(body.group);
+      const body=makeBody({plain,id:p.pid,keeper:p.gk,kit:p.gk?(t.gkKit||'#f2c230'):t.kit,trim:p.gk?'#1b2430':(t.trim||'#ffffff'),shorts:p.gk?'#1b2430':t.shorts,socks:p.gk?(t.gkKit||'#f2c230'):t.socks,number:p.number,skin:look.skin,hair:look.hair,cut:look.cut});
+      body.group.scale.setScalar(size);if(!body.hi){body.mesh.material.onBeforeCompile=RIM;body.mesh.material.customProgramCacheKey=()=>'play-rim-2'}scene.add(body.group);
       a={body,group:body.group,px:caster(body),size,gk:!!p.gk,m:createMotion(body,{scale:size,ballR:BR}),st:{look:{x:0,y:0,z:0}},kick:null,ks:{},had:false,from:null};actors.set(key,a)}return a}
   /* the referee and his assistants: bodies like the players', in a kit neither side wears, with a card and two flags */
   const rgb=h=>{const c=new T.Color(h);return [c.r,c.g,c.b]},REFKIT=(()=>{const used=[];for(const t of teams)for(const k of [t.kit,t.gkKit||'#f2c230'])if(k)used.push(rgb(k));let best=null,bd=-1;   /* black, as referees wear, unless somebody on the pitch is in something near it */
     for(const k of ['#17181c','#f2d22e','#35b6e8','#e0392f']){const c=rgb(k),d=Math.min(...used.map(u=>Math.hypot(u[0]-c[0],u[1]-c[1],u[2]-c[2])));if(d>.3)return k;if(d>bd){bd=d;best=k}}return best})();
-  function official(key,kind){let a=actors.get(key);if(!a){const dark=REFKIT==='#17181c',body=makeBody({id:kind==='ref'?9001:key==='ar0'?9017:9033,kit:REFKIT,trim:dark?'#f2d22e':'#17181c',shorts:'#17181c',socks:'#17181c'});
-      body.group.scale.setScalar(PS);body.mesh.material.onBeforeCompile=RIM;body.mesh.material.customProgramCacheKey=()=>'play-rim-2';scene.add(body.group);
+  function official(key,kind){let a=actors.get(key);if(!a){const dark=REFKIT==='#17181c',body=makeBody({plain,id:kind==='ref'?9001:key==='ar0'?9017:9033,kit:REFKIT,trim:dark?'#f2d22e':'#17181c',shorts:'#17181c',socks:'#17181c'});
+      body.group.scale.setScalar(PS);if(!body.hi){body.mesh.material.onBeforeCompile=RIM;body.mesh.material.customProgramCacheKey=()=>'play-rim-2'}scene.add(body.group);
       a={body,group:body.group,px:caster(body),size:PS,m:createMotion(body,{scale:PS,ballR:BR}),st:{},official:true};if(kind==='ref'){a.cardM=makeCard();body.bones[BONE.handR].add(a.cardM)}else{a.flagM=makeFlag();body.bones[BONE.handR].add(a.flagM)}actors.set(key,a)}return a}
   /* the men and the ball, moved by the match's own clock (so a held match holds them and a slowed one slows them) */
   function pose(S){const b=S.ball,keep=new Set(),dt=simT==null||S.t<simT?0:Math.min(.1,S.t-simT);let n=0;if(simT!=null&&dt<=0&&S===lastS)return;simT=S.t;
@@ -168,7 +171,8 @@ export function createView3D(stage,teams,opts={}){
       if(fps<26){fast=0;if(fps<12||++slow>=2){const by=fps<12?2:1;slow=0;if(level<LEVELS.length-1){if(triedUp)noUp=true;setLevel(Math.min(LEVELS.length-1,level+by))}else if(fps<15&&opts.onSlow)opts.onSlow()}}
       else{slow=0;if(fps>=55&&level>0&&!noUp){if(++fast>=12){fast=0;triedUp=true;setLevel(level-1)}}else fast=0}}}
   /* the level a phone settled on is where its next match begins; twelve seconds with frames to spare and it tries the one above, once */
-  function setLevel(l){level=l;api.level=l;try{localStorage.setItem(QKEY,String(l))}catch(e){}warm=1.5;quality()}
+  function setLevel(l){level=l;api.level=l;if(plain!==!LEVELS[l][2]){plain=!LEVELS[l][2];for(const [key,a] of actors){scene.remove(a.group);shadows.scene.remove(a.px);try{a.body.dispose()}catch(e){}actors.delete(key)}simT=null}   /* (the men are made again, as the other kind) */
+    try{localStorage.setItem(QKEY,String(l))}catch(e){}warm=1.5;quality()}
   const api={kind:'3d',fps:null,level,pen:false,draw,pose,actors,resize:()=>{quality()},look:{renderer,scene,camera,shadows,post,world},
     /* where a point of the pitch (x along, y across, z up) is on the screen */
     point(x,y,z){v.set(x,z||0,y).project(camera);return v.z>1?null:[(v.x*.5+.5)*W,(-v.y*.5+.5)*H]},

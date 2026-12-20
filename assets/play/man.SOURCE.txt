@@ -1,0 +1,16 @@
+man.bin — the body of the men in the match you play.
+
+Made by scripts/build-play-man.py from the MakeHuman base mesh "hm08", its macro targets, its game_engine rig and the
+rig's weights:
+
+    https://github.com/makehumancommunity/makehuman   (makehuman/data/targets/macrodetails)
+    https://github.com/makehumancommunity/mpfb2       (src/mpfb/data: 3dobjs/base.obj, rigs/standard, mesh_metadata)
+
+The MakeHuman team released these assets under CC0 1.0 Universal (public domain dedication): LICENSE.md, section C,
+and LICENSE.ASSETS.md in both repositories. No attribution is required; this file is here so that anybody can see
+where the surface came from and make it again.
+
+What the script does to it: the average young male shape of the mesh with some of its "muscle" target; fitted to this
+game's skeleton; cut along the hems of a football kit; shirt, shorts, socks and hair lifted off the skin as layers of
+their own; boots lofted in code; the shade a body keeps on itself measured per vertex. Nothing in it is taken from a
+photograph or from any real person: the face is the mesh's own average face, the same on every man in the game.

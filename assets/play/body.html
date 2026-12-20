@@ -10,7 +10,8 @@
 //   ?n=5            how many figures       ?move=stand|walk|jog|sprint|strafe|back|circle|stopgo|turn|zig|kick|pass|...
 //   ?cam=front|side|back|34|top|close      ?speed=<m/s>     ?gk  the last figure is a goalkeeper     ?static  no motion at all
 import * as T from '../demo3d/vendor/three.js';
-import {makeBody,BONE,makeFlag,makeCard} from './body.js';
+import {makeBody,BONE,makeFlag,makeCard,loadMan} from './body.js';
+if(!new URLSearchParams(location.search).has('plain'))await loadMan();   /* (?plain: the lofted body, which is also what a browser gets when the file does not come) */
 const q=new URLSearchParams(location.search),N=+q.get('n')||5,move=q.get('move')||'stand';
 const renderer=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;renderer.shadowMap.enabled=!q.has('noshadow');renderer.shadowMap.type=T.PCFSoftShadowMap;document.body.append(renderer.domElement);
 const scene=new T.Scene();scene.background=new T.Color(0x0a1220);const camera=new T.PerspectiveCamera(+q.get('fov')||30,2,.1,300);
