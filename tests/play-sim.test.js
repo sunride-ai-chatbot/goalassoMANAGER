@@ -229,5 +229,47 @@ const fs=require('node:fs');const assert=require('node:assert/strict');
     assert.ok(until(()=>b.owner===gk,3));assert.ok(gk.feet,'it is at his feet');assert.equal(gk.hold,0);run(.05);assert.ok(b.z<.2,'not in his hands');assert.ok(until(()=>gk.wind,2));assert.ok(['pass','lob'].includes(gk.wind.kind),'and he kicks it: '+gk.wind.kind);
     const g2=laws({seed:18}),k2=g2.S.players.find(p=>p.team===0&&p.gk),s2=g2.P(208),b2=g2.S.ball;for(const p of g2.S.players)if(!p.gk){p.x=10;p.y=25}k2.x=-50;k2.y=0;b2.owner=null;b2.x=-38;b2.y=.5;b2.z=.3;b2.vx=-16;b2.vy=0;b2.vz=2;b2.kind='shot';b2.kicker=s2;b2.last=s2;b2.lastTeam=1;g2.S.shot={team:1,p:s2,t:g2.S.t,x:-34,y:0};g2.S.prot=null;
     assert.ok(g2.until(()=>b2.owner===k2,3));assert.ok(!k2.feet&&k2.hold>0,'a shot he holds') }
-  console.log('play sim: a whole match holds together, the same seed is the same match, ratings count at both ends, the stick, the pass, the shot, the tackle and the change of man, a team left alone plays on, every kick is wound up first and nobody is robbed by the computer with his leg back, a keeper sets himself for a shot, goals and whose they are, goal kick, corner, ball back in, the keeper, a changed eleven, help for the hands (a beginner\'s thumb gets out of its half, defends, shoots, meets a pass; none for a phone put down), the laws (fouls, cards and ten men, the free kick and its wall, the penalty, advantage, offside, the throw-in by hand, the ball played back to a keeper, a referee and two assistants) passed; errors []');
+  // ---- two hands (docs/live-duel.md): a second person, on another phone, has team 1. What he says arrives as his own phone
+  // shows the pitch — he attacks to his right — and the match turns it half a turn. The stand-in is the same beginner's
+  // thumb, looking at the match as that phone would show it.
+  { const {rng}=await import('data:text/javascript;base64,'+Buffer.from(fs.readFileSync('assets/play/sim.js','utf8')).toString('base64'));
+    const thumb=seed=>{const R=rng(seed*7919+13),g=()=>(R()+R()+R()+R()-2)*.87;let next=0,cur={mx:0,my:0,sprint:false},queue=[];
+      return S=>{const out={mx:cur.mx,my:cur.my,sprint:cur.sprint};while(queue.length&&queue[0].t<=S.t){const a=queue.shift();if(a.set){cur=a.set;out.mx=cur.mx;out.my=cur.my;out.sprint=cur.sprint}if(a.pass)out.pass=true;if(a.shoot!=null)out.shoot=a.shoot;if(a.tackle)out.tackle=true;if(a.sw)out.sw=true}
+        if(S.t>=next&&S.phase==='play'){next=S.t+.32+R()*.25;const c=S.players[S.ctrl],b=S.ball;if(!c)return out;const a={t:S.t+.22};
+          if(b.owner===c){const ang=Math.atan2(-c.y*.3,52.5-c.x)+g()*.5,dist=Math.hypot(52.5-c.x,c.y);a.set={mx:Math.cos(ang),my:Math.sin(ang),sprint:R()<.25};let near=99;for(const q of S.players)if(q.team===1&&q.x-c.x>-1)near=Math.min(near,Math.hypot(q.x-c.x,q.y-c.y));
+            if(dist<20){if(R()<.55)a.shoot=.4+R()*.5}else if(near<5){if(R()<.45)a.pass=true}else if(R()<.12)a.pass=true;if(R()<.08)a.set={mx:0,my:0,sprint:false}}
+          else{const t=b.owner&&b.owner.team===1?b.owner:b,ang=Math.atan2(t.y-c.y,t.x-c.x)+g()*.4;a.set={mx:Math.cos(ang),my:Math.sin(ang),sprint:R()<.4};if(b.owner&&b.owner.team===1&&Math.hypot(b.owner.x-c.x,b.owner.y-c.y)<2.6&&R()<.5)a.tackle=true;if(R()<.06)a.sw=true;if(R()<.12||(b.owner&&b.owner.team===0))a.set={mx:0,my:0,sprint:false}}
+          queue.push(a)}return out}};
+    const turned=S=>{const ps=S.players.map(p=>({team:1-p.team,x:-p.x,y:-p.y,gk:p.gk})),o=S.ball.owner;return {t:S.t,phase:S.phase,ctrl:S.ctrl2,players:ps,ball:{x:-S.ball.x,y:-S.ball.y,owner:o?ps[o.idx]:null}}};
+    const none=()=>()=>({});
+    const season=(o,n)=>{const r={g:[0,0],sh:[0,0],tk:[0,0],opp1:0,T:0,sig:''};for(let k=0;k<n;k++){const sim=createSim({teams:[team(64,'A',100),team(64,'B',200)],human:o.h1?0:-1,human2:!!o.h2,half:90,seed:700+k,assist:o.a1||0,assist2:o.a2||0,kickoff:k%2}),S=sim.S,h1=o.h1?o.h1(k+1):null,h2=o.h2?o.h2(k+51):null;let steps=0;
+        while(S.phase!=='full'&&steps++<200000){sim.step(1/60,h1?h1(S):undefined,h2?h2(turned(S)):undefined);if(S.phase==='half')sim.secondHalf();
+          if(o.h1)assert.ok(S.ctrl<0||(S.players[S.ctrl].team===0&&!S.players[S.ctrl].gk),'the first hand has a man of its own side');if(o.h2)assert.ok(S.ctrl2<0||(S.players[S.ctrl2].team===1&&!S.players[S.ctrl2].gk),'and the second a man of its own');else assert.equal(S.ctrl2,-1);
+          if(S.phase!=='play'){sim.drain();continue}r.T++;if(S.ball.x<0)r.opp1++;r.sig+=sim.drain().filter(e=>e.type!=='minute').map(e=>e.type[0]+(e.team||0)+e.m).join('')}
+        for(const t of [0,1]){r.g[t]+=S.score[t];r.sh[t]+=S.stat.shots[t];r.tk[t]+=S.stat.tackles[t]}}r.opp1=r.opp1/r.T;return r};
+    // the second hand alone is the first hand's equal: with the same help the same thumb gets out of its half, shoots and scores
+    const second=season({h2:thumb,a2:.7},16);
+    assert.ok(second.opp1>.5,'with help the second hand plays most of the match in the other half: '+second.opp1.toFixed(2));assert.ok(second.sh[1]>=24&&second.g[1]>=5,'and shoots and scores: '+second.sh[1]+' shots, '+second.g[1]+' goals');
+    assert.ok(second.g[0]<=second.g[1]+8&&second.g[0]>=2,'and it is a match: '+second.g[1]+':'+second.g[0]);assert.ok(second.tk[1]>40,'and tackles: '+second.tk[1]);
+    // two thumbs against each other meet in the middle
+    const both=season({h1:thumb,h2:thumb,a1:.7,a2:.7},16);
+    assert.ok(both.opp1>.4&&both.opp1<.6,'two hands with the same help share the pitch: '+both.opp1.toFixed(2));assert.ok(Math.abs(both.g[0]-both.g[1])<=10&&both.sh[0]>=10&&both.sh[1]>=10,'and the goals: '+both.g.join(':')+', shots '+both.sh.join(':'));
+    assert.equal(season({h1:thumb,h2:thumb,a1:.7,a2:.7},3).sig,season({h1:thumb,h2:thumb,a1:.7,a2:.7},3).sig,'the same seed and the same two hands are the same match');
+    // help is for hands that are there: two phones put down are the same match whatever the numbers say
+    assert.equal(season({h1:none,h2:none,a1:.95,a2:.95},4).sig,season({h1:none,h2:none},4).sig,'two phones put down get nothing');
+    // the half turn: his stick to the right is toward the goal he attacks, which in the match is -x
+    const two=(seed,more)=>{const sim=createSim({teams:[team(64,'A',100),team(64,'B',200)],human:-1,human2:true,half:120,seed,assist2:.7,kickoff:1,...more}),S=sim.S;const run=(sec,i2)=>{for(let i=0;i<Math.round(sec*60);i++){sim.step(1/60,undefined,i2||{});if(i2){i2.pass=i2.lob=i2.sw=i2.tackle=false;i2.shoot=null}}};return {sim,S,run}};
+    { const {S,run}=two(11);run(1.4);const c=S.players[S.ctrl2];assert.ok(c&&c.team===1&&S.ball.owner===c,'the kick-off is the second hand\'s');
+      const free=two(12,{kickoff:0,assist2:0});free.run(2.5);free.run(.3,{mx:1,my:0});let m=free.S.players[free.S.ctrl2];assert.ok(m&&m.team===1&&m.manual&&m.mvx<-1&&Math.abs(m.mvy)<1e-6,'his stick to the right takes his man toward -x: '+(m&&m.mvx));
+      free.run(.3,{mx:0,my:1});m=free.S.players[free.S.ctrl2];assert.ok(m.manual&&m.mvy<-1&&Math.abs(m.mvx)<1e-6,'and his stick down the screen is -y in the match') }
+    // his penalty: the stick points at a place in the goal as his phone shows it, and the match turns that too
+    { const {sim,S,run}=two(21);run(2,{mx:1,my:0});sim.award('pen',1,-41.5,0);let n=0;while(!S.pen&&n++<600)run(1/60,{});assert.ok(S.pen&&S.pen.team===1,'a penalty for the second hand\'s side');
+      run(.6,{pen:{y:.8,z:.2}});assert.ok(!S.pen.go,'he has not struck it yet');run(.05,{pen:{y:.8,z:.2},shoot:.6});assert.ok(S.pen.go&&S.pen.go.hand&&S.pen.go.ay<-1.5,'he chose, and his right is the match\'s -y: '+(S.pen.go&&S.pen.go.ay));
+      n=0;while(!S.pen.taken&&n++<600)run(1/60,{});assert.ok(S.pen.taken,'and it is struck');
+      const left=two(22);left.run(2);left.sim.award('pen',1,-41.5,0);n=0;while(!(left.S.pen&&left.S.pen.taken)&&n++<60*14)left.run(1/60,{});assert.ok(left.S.pen&&left.S.pen.taken&&!left.S.pen.go.hand,'a penalty he does not take is taken for him') }
+    // against him: the stick held to a side is where his keeper goes
+    { const {sim,S,run}=two(23);run(2);sim.award('pen',0,41.5,0);let n=0;while(!(S.pen&&S.pen.taken)&&n++<60*14)run(1/60,{mx:0,my:1});assert.ok(S.pen&&S.pen.taken);assert.equal(S.pen.guess,-1,'his keeper went where the stick said, turned') }
+    // one hand beside the other changes nothing for it: the first hand's S.ctrl, S.idle and S.help are its own
+    { const sim=createSim({teams:[team(64,'A',100),team(64,'B',200)],human:0,human2:true,half:60,seed:5,assist:.7,assist2:.7}),S=sim.S;for(let i=0;i<200;i++)sim.step(1/60,{mx:1,my:0},{});assert.ok(S.idle===0&&S.idle2>1.5,'each hand has its own quiet: '+S.idle+' and '+S.idle2.toFixed(1));assert.ok(S.ctrl>=0&&S.ctrl2>=0&&S.ctrl!==S.ctrl2) } }
+  console.log('play sim: a whole match holds together, the same seed is the same match, ratings count at both ends, the stick, the pass, the shot, the tackle and the change of man, a team left alone plays on, every kick is wound up first and nobody is robbed by the computer with his leg back, a keeper sets himself for a shot, goals and whose they are, goal kick, corner, ball back in, the keeper, a changed eleven, help for the hands (a beginner\'s thumb gets out of its half, defends, shoots, meets a pass; none for a phone put down), the laws (fouls, cards and ten men, the free kick and its wall, the penalty, advantage, offside, the throw-in by hand, the ball played back to a keeper, a referee and two assistants), two hands (the second is the equal of the first, the half turn of its stick, its penalty and its keeper) passed; errors []');
 })().catch(e=>{console.error(e);process.exit(1)});

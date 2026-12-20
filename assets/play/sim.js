@@ -16,7 +16,7 @@ export function rng(seed){let a=seed>>>0;return()=>{a=(a+0x6D2B79F5)>>>0;let t=a
 const LINE_Y={1:[0],2:[-10,10],3:[-19,0,19],4:[-25,-9,9,25],5:[-28,-15,0,15,28],6:[-29,-18,-6,6,18,29]};
 const BASE_X={GK:-49.5,DF:-33,MF:-13,FW:8};
 
-/* cfg = {teams:[{name,players:[{pid,slot,name,short,number,at:[6],fit}],k}], human:0|-1, half:seconds of real play in one half, seed}
+/* cfg = {teams:[{name,players:[{pid,slot,name,short,number,at:[6],fit}],k}], human:0|-1 (the first hand: team 0), human2:true (a second hand: team 1), assist, assist2, half:seconds of real play in one half, seed}
    at = the game's own six attributes: an outfield player's pace, shooting, passing, dribbling, defending, strength; a goalkeeper's
    reflexes, handling, positioning, kicking, speed, strength. k scales a team's legs and touch (1 = as rated). */
 export function createSim(cfg){
@@ -40,6 +40,16 @@ export function createSim(cfg){
        opponent thinks before he dives in, the keeper does not come out to his feet.
      All of it is for the man he has, and only while somebody is really at the controls. */
   const A=human===0?clamp(+cfg.assist||0,0,2):0;
+  /* The hands. A match has none, one (the coach's: team 0) or two (a second person, on another phone: docs/live-duel.md),
+     and each has what belongs to it: the man it has, how long it has been quiet, the help it is given. A team without a
+     hand has a record too, with no man and no help, so that asking is never a special case. S.ctrl, S.idle, S.sw and
+     S.help are the first hand's, as they always were; the second's man and quiet are S.ctrl2 and S.idle2. H is the hand
+     whose turn it is in the two places that act for one (pickCtrl, humanAct). */
+  const HD=[{team:0,on:human===0,A,ctrl:S.ctrl==null?-1:S.ctrl,ctrlLock:S.ctrlLock||0,ctrlT:S.ctrlT||0,idle:S.idle||0,sw:S.sw||null,help:S.help||null},
+    {team:1,on:!!cfg.human2,A:cfg.human2?clamp(+(cfg.assist2==null?cfg.assist:cfg.assist2)||0,0,2):0,ctrl:-1,ctrlLock:0,ctrlT:0,idle:0,sw:null,help:null}],NONE={},IN=[NONE,NONE];
+  for(const k of ['ctrl','ctrlLock','ctrlT','idle','sw','help'])Object.defineProperty(S,k,{get:()=>HD[0][k],set:v=>{HD[0][k]=v},enumerable:true,configurable:true});
+  Object.defineProperty(S,'ctrl2',{get:()=>HD[1].ctrl,enumerable:true,configurable:true});Object.defineProperty(S,'idle2',{get:()=>HD[1].idle,enumerable:true,configurable:true});
+  let H=HD[0];
   const dirOf=t=>t?-1:1,goalX=t=>dirOf(t)*HX /* the goal team t attacks */,ownX=t=>-dirOf(t)*HX;
   function mkPlayer(src,team,i){const gk=src.slot==='GK',a=src.at||[60,60,60,60,60,60],k=(cfg.teams[team].k||1),fit=clamp((src.fit==null?100:src.fit)/100,.35,1);
     return {pid:src.pid,team,i,slot:gk?'GK':src.slot,gk,name:src.name||'',short:src.short||src.name||'',number:src.number||i+1,
@@ -51,7 +61,7 @@ export function createSim(cfg){
     const ps=list.map((src,i)=>{const p=mkPlayer(src,team,i),same=old.find(o=>o.pid===src.pid),o=same||old[i];if(o&&old.length){p.x=o.x;p.y=o.y;p.face=o.face}p.yel=same?same.yel:(src.yel|0);return p});   /* (a yellow card stays on the man who has it) */
     const by={};for(const p of ps)(by[p.slot]=by[p.slot]||[]).push(p);
     for(const slot of Object.keys(by)){const g=by[slot],ys=LINE_Y[g.length]||g.map((_,j)=>-28+56*j/Math.max(1,g.length-1));g.forEach((p,j)=>{p.bx=BASE_X[slot]==null?-13:BASE_X[slot];p.by=slot==='GK'?0:ys[j]})}
-    S.players=team===0?[...ps,...rest]:[...rest,...ps];S.players.forEach((p,i)=>p.idx=i);if(b.owner&&b.owner.team===team)b.owner=ps.find(p=>p.pid===b.owner.pid)||null;S.ctrl=-1}
+    S.players=team===0?[...ps,...rest]:[...rest,...ps];S.players.forEach((p,i)=>p.idx=i);if(b.owner&&b.owner.team===team)b.owner=ps.find(p=>p.pid===b.owner.pid)||null;HD[0].ctrl=HD[1].ctrl=-1}
   setTeam(0,cfg.teams[0].players);setTeam(1,cfg.teams[1].players);
   const mates=p=>S.players.filter(q=>q.team===p.team&&q!==p),opps=p=>S.players.filter(q=>q.team!==p.team);
   const inBox=(x,y,team)=>Math.abs(y)<BOXY&&(ownX(team)<0?x<-HX+BOXX:x>HX-BOXX)&&Math.abs(x)<=HX+.5;
@@ -118,7 +128,7 @@ export function createSim(cfg){
     if(b.kind==='shot'&&S.shot&&p.team===S.shot.team)S.shot=null;
     if(b.off&&b.off.team!==p.team)b.off=null;b.owner=p;b.last=p;b.lastTeam=p.team;b.kind=null;b.passTo=null;b.vx=b.vy=b.vz=0;b.z=0;p.diveSet=false;p.got=S.t;p.feet=false;
     /* he has made up his mind while the ball was on its way, so his leg goes back at once (he used to stand a seventh of a second over it). With help, a man the coach's own man is closing down still takes that touch first, as every man used to: it is where a thumb wins the ball */
-    {const c=A&&p.team===1&&S.ctrl>=0&&S.idle<=1.2?S.players[S.ctrl]:null;p.think=Math.min(p.think,c&&c.press&&hyp(c.x-p.x,c.y-p.y)<4?.14*Math.min(1,A/.7):0)}if(A&&S.idle<=1.2&&p.team===0&&!p.gk)p.shield=.45*A}
+    {const ho=HD[1-p.team],c=ho.A&&ho.ctrl>=0&&ho.idle<=1.2?S.players[ho.ctrl]:null;p.think=Math.min(p.think,c&&c.press&&hyp(c.x-p.x,c.y-p.y)<4?.14*Math.min(1,ho.A/.7):0)}{const hm=HD[p.team];if(hm.A&&hm.idle<=1.2&&!p.gk)p.shield=.45*hm.A}}
   function touch(p,dist){const sp=hyp(b.vx,b.vy,b.vz),theirs=b.last&&b.last.team!==p.team;
     if(b.off&&b.off.team===p.team&&b.off.set.indexOf(p)>=0){offside(p);return}
     if(p.gk&&inBox(p.x,p.y,p.team)){
@@ -157,8 +167,8 @@ export function createSim(cfg){
   /* sent off: he is gone from the match at the next stoppage (the picture shows him walking away). A keeper's gloves go to
      whoever the side can best spare */
   function sendOff(p){const i=S.players.indexOf(p);if(i<0)return;S.gone.push({pid:p.pid,team:p.team,x:p.x,y:p.y,t:S.t,number:p.number,gk:p.gk});
-    const ctrl=S.ctrl>=0?S.players[S.ctrl]:null;S.players.splice(i,1);S.players.forEach((q,k)=>q.idx=k);S.ctrl=ctrl&&ctrl!==p?ctrl.idx:-1;
-    if(b.owner===p)b.owner=null;if(b.last===p)b.last=null;if(b.kicker===p)b.kicker=null;if(b.passTo===p)b.passTo=null;if(b.assist&&b.assist.p===p)b.assist=null;if(S.shot&&S.shot.p===p)S.shot=null;if(S.help===p)S.help=null;
+    const ctrl=HD.map(h=>h.ctrl>=0?S.players[h.ctrl]:null);S.players.splice(i,1);S.players.forEach((q,k)=>q.idx=k);HD.forEach((h,k)=>{h.ctrl=ctrl[k]&&ctrl[k]!==p?ctrl[k].idx:-1});
+    if(b.owner===p)b.owner=null;if(b.last===p)b.last=null;if(b.kicker===p)b.kicker=null;if(b.passTo===p)b.passTo=null;if(b.assist&&b.assist.p===p)b.assist=null;if(S.shot&&S.shot.p===p)S.shot=null;for(const h of HD)if(h.help===p)h.help=null;
     if(p.gk){const c=S.players.filter(q=>q.team===p.team&&!q.gk).sort((a,z)=>(a.sho+a.pas+a.dri)-(z.sho+z.pas+z.dri))[0];if(c){c.gk=true;c.slot='GK';c.ref=38;c.han=38;c.pos=42;c.bx=BASE_X.GK;c.by=0;emit('keeper',{team:c.team,pid:c.pid})}}
     emit('off',{team:p.team,pid:p.pid})}
   function dismiss(){if(!S.leave.length)return;for(const p of S.leave)sendOff(p);S.leave.length=0}
@@ -249,9 +259,9 @@ export function createSim(cfg){
       if(W)for(const s2 of W.slots){const t=clamp(((s2[0]-p.x)*dx+(s2[1]-p.y)*dy)/(dist*dist),0,1);if(hyp(s2[0]-(p.x+dx*t),s2[1]-(p.y+dy*t))<.5){over=true;break}}
       let v,vz,dip=0;
       if(over){   /* about nine tenths of a second in the air from anywhere, with as much dip as that needs to clear the wall and still come down under the bar — as far as his foot can give it: what is missing shows as a ball that sails over */
-        const v0=clamp(dist/(.88+gauss()*.05),19.5,29.5),zt=1.25+R()*.85;v=pw==null?v0:v0+(pw-.6)*(A?7:12);const T=dist/v,t1=8.7/v,H=2.45;   /* (the wall jumps to 2.15 m and a man is half a metre thick: over him means that high that early) */
+        const v0=clamp(dist/(.88+gauss()*.05),19.5,29.5),zt=1.25+R()*.85;v=pw==null?v0:v0+(pw-.6)*(HD[p.team].A?7:12);const T=dist/v,t1=8.7/v,H=2.45;   /* (the wall jumps to 2.15 m and a man is half a metre thick: over him means that high that early) */
         dip=clamp((H*T/t1-zt)/(T*(T-t1))/(GRAV/2)-1,0,.8+(p.sho-60)*.012);const g2=GRAV*(1+dip)/2;vz=(zt+g2*T*T)/T;const z1=vz*t1-g2*t1*t1;if(z1<H)vz+=(H-z1)/t1}
-      else{const ideal=24+(p.sho-60)*.05,zt=.3+R()*1.2;v=pw==null?ideal+R()*3-1:ideal+(pw-.6)*(A?7:12);const T=dist/v;vz=(zt+GRAV/2*T*T)/T}
+      else{const ideal=24+(p.sho-60)*.05,zt=.3+R()*1.2;v=pw==null?ideal+R()*3-1:ideal+(pw-.6)*(HD[p.team].A?7:12);const T=dist/v;vz=(zt+GRAV/2*T*T)/T}
       /* (gauss() has a spread of a half: the numbers beside it are twice the spread they give) */
       const sg=.05+(100-p.sho)*.0013,ang=Math.atan2(dy,dx)+gauss()*sg;vz+=gauss()*(over?1+(100-p.sho)*.02:.4+(100-p.sho)*.014);
       kick(p,Math.cos(ang)*v,Math.sin(ang)*v,vz,'shot',null);b.dip=dip;S.stat.shots[p.team]++;S.shot={team:p.team,p,t:S.t,x:p.x,y:p.y,fk:true};S.fkAt=S.t;
@@ -270,17 +280,17 @@ export function createSim(cfg){
        chosen; while the leg is back he would otherwise gain a metre on every shot, and a one-on-one from ten metres went in 42
        times in 120 instead of 74. Setting himself like this it is 74 again. */
     if(o&&o.team!==p.team&&o.wind&&o.wind.kind==='shot'){p.tx=p.x;p.ty=p.y;p.run=false;p.vx*=.7;p.vy*=.7;return}let out=clamp(2.2+dist*.06,2.2,7);
-    if(o&&o.team!==p.team&&dist<16){let cov=99;for(const q of S.players)if(q.team===p.team&&!q.gk)cov=Math.min(cov,hyp(q.x-o.x,q.y-o.y));if(cov>3.2)out=S.help===o?clamp(2.2+(dist-4.7)*(1-.5*Math.min(1,A)),2.2,9):clamp(dist-2.5,2.2,9)}
+    if(o&&o.team!==p.team&&dist<16){let cov=99;for(const q of S.players)if(q.team===p.team&&!q.gk)cov=Math.min(cov,hyp(q.x-o.x,q.y-o.y));if(cov>3.2)out=HD[o.team].help===o?clamp(2.2+(dist-4.7)*(1-.5*Math.min(1,HD[o.team].A)),2.2,9):clamp(dist-2.5,2.2,9)}
     if(S.wall&&S.wall.team===p.team&&b.kind!=='shot')out=1.1;   /* behind a wall he stays on his line (a ball over it comes down behind a keeper who stands out) and takes the side the wall does not cover */
     p.tx=gx+dx/dist*out;p.ty=clamp(dy/dist*out,-GY+.2,GY-.2);p.run=false;if(S.wall&&S.wall.team===p.team&&b.kind!=='shot')p.ty=clamp(p.ty-S.wall.near*.35,-GY+.3,GY-.3);
     if(!o&&b.kind!=='shot'&&S.path.length&&S.phase==='play'){const k=meet(p);if(k<99){const q=S.path[k];if(inBox(q[0],q[1],p.team)){let ok=true;for(const e of S.players)if(e.team!==p.team&&meet(e)<=k+2){ok=false;break}if(ok){p.tx=q[0];p.ty=q[1];p.run=true}}}}}
   function think(dt){const o=b.owner;if(!o)predict();else S.path.length=0;
-    for(const team of [0,1]){const hm=A&&team===0&&S.ctrl>=0&&S.players[S.ctrl].manual&&!S.players[S.ctrl].press&&b.owner!==S.players[S.ctrl]?S.players[S.ctrl]:null,ps=S.players.filter(p=>p.team===team&&!p.gk&&p!==hm);let chaser=null,cover=null,second=null;
+    for(const team of [0,1]){const hd=HD[team],hm=hd.A&&hd.ctrl>=0&&S.players[hd.ctrl].manual&&!S.players[hd.ctrl].press&&b.owner!==S.players[hd.ctrl]?S.players[hd.ctrl]:null,ps=S.players.filter(p=>p.team===team&&!p.gk&&p!==hm);let chaser=null,cover=null,second=null;
       const offs=b.off&&b.off.team===team?b.off.set:null,dT=dirOf(team),holdLine=RULES.offside&&((o&&o.team===team)||(!o&&b.lastTeam===team&&!b.thrown)),line=holdLine?Math.max(offLine(team),b.x*dT):0;
       if(!o){let bk=99;for(const p of ps){if(offs&&offs.indexOf(p)>=0)continue;   /* a man who was offside when it was played leaves it to another */const k=meet(p);if(k<bk){bk=k;chaser=p}}if(b.passTo&&b.passTo.team===team&&!b.passTo.gk)chaser=b.passTo}
       else if(o.team!==team&&!(o.gk&&o.hold>0)){const s=ps.map(p=>[hyp(p.x-o.x,p.y-o.y),p]).sort((x,y)=>x[0]-y[0]);chaser=s[0]&&s[0][1];const gx=ownX(team);for(const [,p] of s.slice(1))if(Math.abs(p.x-gx)<Math.abs(o.x-gx)+4){cover=p;break}
-        if(Math.abs(o.x-gx)<(S.help===o?30:44))for(const [d,p] of s.slice(1))if(p!==cover&&d<11&&p.slot!=='FW'){second=p;break}}
-      for(const p of S.players){if(p.team!==team)continue;if(p.gk){if(b.owner!==p)keeper(p);continue}if(b.owner===p||p===hm)continue;if(A&&team===0&&p.idx===S.ctrl&&p.manual&&p.press)continue;
+        if(Math.abs(o.x-gx)<(HD[o.team].help===o?30:44))for(const [d,p] of s.slice(1))if(p!==cover&&d<11&&p.slot!=='FW'){second=p;break}}
+      for(const p of S.players){if(p.team!==team)continue;if(p.gk){if(b.owner!==p)keeper(p);continue}if(b.owner===p||p===hm)continue;if(hd.A&&p.idx===hd.ctrl&&p.manual&&p.press)continue;
         if(p.spot){p.tx=p.spot[0];p.ty=p.spot[1];p.run=hyp(p.tx-p.x,p.ty-p.y)>6;continue}
         if(p.wall&&S.wall){const s2=S.wall.slots[S.wall.men.indexOf(p)];if(s2){p.tx=s2[0];p.ty=s2[1];p.run=hyp(p.tx-p.x,p.ty-p.y)>2.5;continue}}
         if(p===chaser||p===second){if(!o){const k=Math.min(meet(p),S.path.length-1),q=S.path[Math.max(0,k)]||[b.x,b.y];p.tx=q[0];p.ty=q[1]}else{const gx=ownX(team),ux=gx-o.x,uy=-o.y,n=hyp(ux,uy)||1,dd=hyp(p.x-o.x,p.y-o.y),ld=clamp(dd/7.5,.15,1.3);if(dd<2.6){p.tx=b.x+o.vx*.15;p.ty=b.y+o.vy*.15}else{p.tx=o.x+o.vx*ld+ux/n*.5;p.ty=o.y+o.vy*ld+uy/n*.5}}p.run=p.en>.2;continue}
@@ -293,14 +303,14 @@ export function createSim(cfg){
         p.run=hyp(p.tx-p.x,p.ty-p.y)>14&&p.en>.45}}}
 
   /* ---------- whoever plays: which of his men he has, and what his hands ask for ---------- */
-  function pickCtrl(input,dt){const was=S.ctrl;pickCtrl0(input,dt);if(A&&S.ctrl!==was&&S.ctrl>=0){const m=hyp(input.mx||0,input.my||0);S.sw={t:S.t,x:m>.16?input.mx/m:0,y:m>.16?input.my/m:0}}}
-  function pickCtrl0(input,dt){if(human<0){S.ctrl=-1;return}S.ctrlLock-=dt;S.ctrlT-=dt;const cur=S.players[S.ctrl],o=b.owner;
-    if(o&&o.team===0&&!o.gk){S.ctrl=o.idx;return}if(b.passTo&&b.passTo.team===0&&!b.passTo.gk&&!o){S.ctrl=b.passTo.idx;return}
-    const cand=S.players.filter(p=>p.team===0&&!p.gk),score=p=>o?hyp(p.x-o.x,p.y-o.y)/7:(S.path.length?meet(p)*.1+hyp(p.x-b.x,p.y-b.y)*.01:hyp(p.x-b.x,p.y-b.y)/7);
+  function pickCtrl(input,dt){const was=H.ctrl;pickCtrl0(input,dt);if(H.A&&H.ctrl!==was&&H.ctrl>=0){const m=hyp(input.mx||0,input.my||0);H.sw={t:S.t,x:m>.16?input.mx/m:0,y:m>.16?input.my/m:0}}}
+  function pickCtrl0(input,dt){if(!H.on){H.ctrl=-1;return}const T=H.team;H.ctrlLock-=dt;H.ctrlT-=dt;const cur=S.players[H.ctrl],o=b.owner;
+    if(o&&o.team===T&&!o.gk){H.ctrl=o.idx;return}if(b.passTo&&b.passTo.team===T&&!b.passTo.gk&&!o){H.ctrl=b.passTo.idx;return}
+    const cand=S.players.filter(p=>p.team===T&&!p.gk),score=p=>o?hyp(p.x-o.x,p.y-o.y)/7:(S.path.length?meet(p)*.1+hyp(p.x-b.x,p.y-b.y)*.01:hyp(p.x-b.x,p.y-b.y)/7);
     const ranked=cand.map(p=>[score(p),p]).sort((x,y)=>x[0]-y[0]);
-    if(input&&input.sw){const nx=ranked.find(([,p])=>p!==cur);if(nx){S.ctrl=nx[1].idx;S.ctrlLock=1.4}return}
-    if(!cur||cur.team!==0||cur.gk){S.ctrl=ranked[0][1].idx;return}
-    if(S.ctrlLock>0||S.ctrlT>0)return;S.ctrlT=.3;if(ranked[0][1]!==cur&&ranked[0][0]<score(cur)-.55)S.ctrl=ranked[0][1].idx}
+    if(input&&input.sw){const nx=ranked.find(([,p])=>p!==cur);if(nx){H.ctrl=nx[1].idx;H.ctrlLock=1.4}return}
+    if(!cur||cur.team!==T||cur.gk){H.ctrl=ranked[0][1].idx;return}
+    if(H.ctrlLock>0||H.ctrlT>0)return;H.ctrlT=.3;if(ranked[0][1]!==cur&&ranked[0][0]<score(cur)-.55)H.ctrl=ranked[0][1].idx}
   /* ---------- the laws: a tackle that takes the man, what it costs, and when the referee lets play go on ----------
      A tackle is a throw of the dice between winning the ball and missing it; a third face is now on the dice. How likely the man
      is taken instead of the ball: little for a foot put in from the front, more for a lunge, a great deal from behind, a
@@ -320,7 +330,7 @@ export function createSim(cfg){
     S.stat.fouls[dfn.team]++;car.down=1.5;car.stun=1.5;car.hit=0;car.wind=null;car.noOwn=1.5;car.rs=null;dfn.stun=.7;let cover=0;
     for(const q of S.players)if(q.team===dfn.team&&!q.gk&&q!==dfn&&(q.x-car.x)*d>0&&hyp(q.x-car.x,q.y-car.y)<14)cover++;
     const going=car.x*d>8&&car.vx*d>1.5&&cover<2;let card=null;
-    const soft=human===0&&dfn.team===0&&dfn.idx===S.ctrl&&S.idle<=1.2?1-.35*Math.min(1,A):1;   // (a helped hand is booked a little less)
+    const hsf=HD[dfn.team],soft=hsf.on&&dfn.idx===hsf.ctrl&&hsf.idle<=1.2?1-.35*Math.min(1,hsf.A):1;   // (a helped hand is booked a little less)
     if(last)card=pen?'yel':'red';else if(behind&&lunge&&R()<.018*soft)card='red';else if(R()<((late?(lunge?.3:.14):behind&&lunge?.34:lunge?.1:behind?.08:.015)+(going&&!late?.2:0))*soft)card='yel';
     if(card==='red'&&count(dfn.team)<=7)card='yel';if(card==='yel'&&dfn.yel&&!last&&R()<(soft<1?.65:.45))card=null;if(force&&'card' in force)card=force.card;   // (and a referee thinks twice before a second one)
     const F={by:dfn,on:car,team:t,x,y,pen,card,late:!!late,t:0,t0:S.t};emit('foul',{team:dfn.team,pid:dfn.pid,on:car.pid,onTeam:t,x,y,pen,lunge:!!lunge,behind:!!behind,late:!!late,last,going,card});
@@ -342,22 +352,22 @@ export function createSim(cfg){
      after it */
   function lateHit(){const kk=b.kicker;if(!kk||b.lateT===b.t0||kk.gk||S.t-b.t0>.2||S.t-b.t0<.03||S.adv||(b.kind!=='pass'&&b.kind!=='shot')||b.thrown)return;
     for(const q of S.players){if(q.team===kk.team||q.gk||q.tackleCd>0||q.stun>0||q.wall)continue;const dx=kk.x-q.x,dy=kk.y-q.y,dd=hyp(dx,dy);if(dd>.8)continue;b.lateT=b.t0;
-      const closing=((q.vx-kk.vx)*dx+(q.vy-kk.vy)*dy)/(dd||1);let pf=closing>2.2?.012+clamp((closing-2.2)*.006,0,.02):0;if(inBox(kk.x,kk.y,q.team))pf*=.3;if(human===0&&q.idx===S.ctrl&&S.idle<=1.2)pf*=.5;
+      const closing=((q.vx-kk.vx)*dx+(q.vy-kk.vy)*dy)/(dd||1);let pf=closing>2.2?.012+clamp((closing-2.2)*.006,0,.02):0;if(inBox(kk.x,kk.y,q.team))pf*=.3;{const hq=HD[q.team];if(hq.on&&q.idx===hq.ctrl&&hq.idle<=1.2)pf*=.5}
       if(R()<pf){q.tackleCd=.9;q.tk=.45;q.tkLunge=false;q.tkOk=false;S.stat.tackles[q.team]++;foul(q,kk,false,(Math.cos(kk.face)*(q.x-kk.x)+Math.sin(kk.face)*(q.y-kk.y))<-.2,true)}return}}
-  function tackle(dfn,car,lunge){const h=A&&car===S.help?A:0;dfn.tackleCd=.7+.4*h;dfn.tk=.45;dfn.tkLunge=!!lunge;dfn.tkOk=false;const behind=(Math.cos(car.face)*(dfn.x-car.x)+Math.sin(car.face)*(dfn.y-car.y))<-.2;
+  function tackle(dfn,car,lunge){const hc=HD[car.team],hf=HD[dfn.team],h=hc.A&&car===hc.help?hc.A:0;dfn.tackleCd=.7+.4*h;dfn.tk=.45;dfn.tkLunge=!!lunge;dfn.tkOk=false;const behind=(Math.cos(car.face)*(dfn.x-car.x)+Math.sin(car.face)*(dfn.y-car.y))<-.2;
     S.stat.tackles[dfn.team]++;
-    if(RULES.fouls&&!S.adv){let pf=(lunge?.07:.028)+(behind?(lunge?.24:.085):0)+clamp((car.spd-4.5)*.012,0,.05)+clamp((car.dri-dfn.def)*.0012,-.02,.04);const mine=human===0&&dfn.idx===S.ctrl&&S.idle<=1.2;
+    if(RULES.fouls&&!S.adv){let pf=(lunge?.07:.028)+(behind?(lunge?.24:.085):0)+clamp((car.spd-4.5)*.012,0,.05)+clamp((car.dri-dfn.def)*.0012,-.02,.04);const mine=hf.on&&dfn.idx===hf.ctrl&&hf.idle<=1.2;
       if(dfn.yel)pf*=.6;   // a man on a yellow card keeps his feet
       if(inBox(car.x,car.y,dfn.team))pf*=mine?.6:.3;   // in his own box a defender stands off (a thumb forgets to)
-      if(mine)pf*=1-.3*Math.min(1,A);   // a thumb is clumsier than it means to be: the referee sees a little less of it
+      if(mine)pf*=1-.3*Math.min(1,hf.A);   // a thumb is clumsier than it means to be: the referee sees a little less of it
       if(R()<pf){foul(dfn,car,lunge,behind);return false}}
-    let ps=.5+(dfn.def-car.dri)/100+(lunge?.08:0)-(behind?.25:0)+(car.spd<1?.2:!behind&&car.spd>car.vmax*.8?.12:0);if(human===0&&dfn.idx===S.ctrl)ps+=.05+(S.idle<=1.2?.12*A:0);ps-=.16*h;
+    let ps=.5+(dfn.def-car.dri)/100+(lunge?.08:0)-(behind?.25:0)+(car.spd<1?.2:!behind&&car.spd>car.vmax*.8?.12:0);if(hf.on&&dfn.idx===hf.ctrl)ps+=.05+(hf.idle<=1.2?.12*hf.A:0);ps-=.16*h;
     if(R()<clamp(ps,.15,.92)){car.stun=.4;car.noOwn=.5;car.hit=.45;car.wind=null;dfn.tkOk=true;if(R()<.55-.15*h){b.owner=dfn;b.last=dfn;b.lastTeam=dfn.team;b.kicker=null;b.assist=null;b.kind=null;dfn.think=.25}else{b.owner=null;const a=R()*TAU;b.vx=Math.cos(a)*(3+R()*3);b.vy=Math.sin(a)*(3+R()*3);b.vz=0;b.z=0;b.last=dfn;b.lastTeam=dfn.team;b.kicker=null;b.assist=null;b.kind=null}return true}
-    dfn.stun=(lunge?.7:.45)+.35*h-(A&&lunge&&dfn.team===0?.3:0);return false}
-  function aimMate(p,ax,ay,lob,maxL){let best=null,bs=-9;const seeOff=A&&RULES.offside&&p.rs!=='throw'&&p.rs!=='corner'&&p.rs!=='gk';for(const m of S.players){if(m.team!==p.team||m===p)continue;const dx=m.x-p.x,dy=m.y-p.y,L=hyp(dx,dy);if(L<3||L>(maxL||48))continue;const c=(dx*ax+dy*ay)/L;if(c<(A?.3:.55)||(m.gk&&c<.9))continue;let s=c*c*c/(1+Math.abs(L-(lob?30:16))/28);
+    dfn.stun=(lunge?.7:.45)+.35*h-(hf.A&&lunge?.3:0);return false}
+  function aimMate(p,ax,ay,lob,maxL){const A=HD[p.team].A;let best=null,bs=-9;const seeOff=A&&RULES.offside&&p.rs!=='throw'&&p.rs!=='corner'&&p.rs!=='gk';for(const m of S.players){if(m.team!==p.team||m===p)continue;const dx=m.x-p.x,dy=m.y-p.y,L=hyp(dx,dy);if(L<3||L>(maxL||48))continue;const c=(dx*ax+dy*ay)/L;if(c<(A?.3:.55)||(m.gk&&c<.9))continue;let s=c*c*c/(1+Math.abs(L-(lob?30:16))/28);
       if(A){let open=99;for(const o of S.players)if(o.team!==p.team){const q=hyp(o.x-m.x,o.y-m.y);if(q<open)open=q}s*=(lob||lane(p,m)>=1.3?1:.4)*(.6+Math.min(open,8)/20)*(seeOff&&isOff(m,p.x)?.12:1)}   // with help: a man who is free, down a lane that is open, and onside
       if(s>bs){bs=s;best=m}}return best}
-  function humanAct(p,input){const mag=hyp(input.mx||0,input.my||0),has=b.owner===p;
+  function humanAct(p,input){const A=H.A,GXA=goalX(p.team),mag=hyp(input.mx||0,input.my||0),has=b.owner===p;
     if(mag>.16){const sp=p.vmax*(has?.78+p.dri*.001+.06*A:1)*(input.sprint&&p.en>.1?1:A?.88:.74)*Math.min(1,mag);let ux=input.mx/mag,uy=input.my/mag,pr=false;const ux0=ux,uy0=uy;
       /* without the ball, a stick held roughly at the ball is a wish to go and get it: with help his man takes the line a defender
          would (ahead of the runner, or to where a loose ball will be) instead of the place the ball was when the thumb moved */
@@ -368,7 +378,7 @@ export function createSim(cfg){
         if(d>.3&&(keep||(dx*ux+dy*uy)/d>.4||(ex*ux+ey*uy)/ed>.4)){pr=true;if(!keep)p.pr=[ux,uy];ux=dx/d;uy=dy/d}}
       /* his man has just changed and the thumb has not moved since: the stick is still talking to the last one. For a moment the
          new man goes on doing what he was doing, until the stick says something new */
-      p.press=pr;const w=S.sw;if(A&&!has&&w&&S.t-w.t<.45&&(w.x||w.y)&&ux0*w.x+uy0*w.y>.82)p.manual=false;
+      p.press=pr;const w=H.sw;if(A&&!has&&w&&S.t-w.t<.45&&(w.x||w.y)&&ux0*w.x+uy0*w.y>.82)p.manual=false;
       else{p.manual=true;p.mvx=ux*sp;p.mvy=uy*sp;p.run=!!input.sprint&&p.en>.1}}
     else if(has){p.manual=true;p.mvx=p.mvy=0;p.run=false;p.press=false}else{p.manual=false;p.press=false}
     if(has&&p.rs){p.manual=true;p.mvx=p.mvy=0;p.run=false;p.press=false}   /* a restart is taken from where the ball lies: the stick only says where to */
@@ -380,23 +390,23 @@ export function createSim(cfg){
         const first=pick();wind(p,lob?'lob':'pass',.6,first?toMate(p,first):()=>Math.atan2(ay,ax),()=>{const best=pick();if(best){const L=hyp(best.x-p.x,best.y-p.y);doPass(p,best,lob||L>32||(lane(p,best)<1.1&&L>16),ez)}else kick(p,ax*(lob?19:17),ay*(lob?19:17),lob?9:2,'pass',null)})}
       else if(input.shoot!=null&&p.rs==='fk'){const st=mag>.16?input.my/mag:0,W=S.wall,near=W?W.near:(p.y>=0?1:-1);   /* a free kick at goal: the stick picks the post, the press is the weight of it */
         fkShoot(p,(Math.abs(st)>.3?Math.sign(st):near)*(GY-.6),clamp(input.shoot,.2,1))}
-      else if(input.shoot!=null){const gk=S.players.find(q=>q.team===1&&q.gk),st=mag>.16?input.my/mag:0,across=Math.abs(input.my||0)>.3&&mag>.16,pw=clamp(Math.max(input.shoot,A?.6:0),.25,1);
+      else if(input.shoot!=null){const gk=S.players.find(q=>q.team!==p.team&&q.gk),st=mag>.16?input.my/mag:0,across=Math.abs(input.my||0)>.3&&mag>.16,pw=clamp(Math.max(input.shoot,A?.6:0),.25,1);
         /* where it is aimed is settled when the foot arrives, not when the leg goes back: the keeper has moved by then. With help the
            foot knows what the eye does: the side of the goal the keeper has left open. The stick still chooses a side when it is pushed clearly across */
-        const pick=()=>{const dg=hyp(HX-p.x,p.y),am=A?clamp(1.3+dg*.04,1.5,2.4):2.4,gap=sd=>{const tx=HX-p.x,ty=sd*am-p.y,t=clamp(((gk.x-p.x)*tx+(gk.y-p.y)*ty)/(tx*tx+ty*ty),0,1);return hyp(gk.x-(p.x+tx*t),gk.y-(p.y+ty*t))},
+        const pick=()=>{const dg=hyp(GXA-p.x,p.y),am=A?clamp(1.3+dg*.04,1.5,2.4):2.4,gap=sd=>{const tx=GXA-p.x,ty=sd*am-p.y,t=clamp(((gk.x-p.x)*tx+(gk.y-p.y)*ty)/(tx*tx+ty*ty),0,1);return hyp(gk.x-(p.x+tx*t),gk.y-(p.y+ty*t))},
             side=!gk?1:A?(gap(1)>=gap(-1)?1:-1):(gk.y>0?-1:1);return A?(Math.abs(st)>.75?Math.sign(st):side)*am:across?clamp(st*3.9,-3.2,3.2):side*2.4};
-        wind(p,'shot',pw,()=>Math.atan2(pick()-p.y,HX-p.x),()=>doShot(p,pick(),pw,1-.15*Math.min(1,A)))}}
+        wind(p,'shot',pw,()=>Math.atan2(pick()-p.y,GXA-p.x),()=>doShot(p,pick(),pw,1-.15*Math.min(1,A)))}}
     else if(!has&&(input.shoot!=null||input.tackle)&&p.tackleCd<=0&&p.stun<=0){const o=b.owner;p.lunge=.35;p.tackleCd=.85;
-      if(o&&o.team===1&&!(o.gk&&inBox(o.x,o.y,1))){const bxx=o.x+Math.cos(o.face)*.55,byy=o.y+Math.sin(o.face)*.55;if(hyp(bxx-p.x,byy-p.y)<1.9+.5*Math.min(1.2,A))tackle(p,o,true);else{p.stun=.3-.15*Math.min(1,A);p.tk=.45;p.tkOk=false;p.tkLunge=true}}
+      if(o&&o.team!==p.team&&!(o.gk&&inBox(o.x,o.y,o.team))){const bxx=o.x+Math.cos(o.face)*.55,byy=o.y+Math.sin(o.face)*.55;if(hyp(bxx-p.x,byy-p.y)<1.9+.5*Math.min(1.2,A))tackle(p,o,true);else{p.stun=.3-.15*Math.min(1,A);p.tk=.45;p.tkOk=false;p.tkLunge=true}}
       else{p.tk=.45;p.tkOk=false;p.tkLunge=true;const kk=b.kicker;   /* the ball has just gone: a lunge that still finds the man is a foul more often than not */
-        if(RULES.fouls&&!o&&!S.adv&&kk&&kk.team===1&&!kk.gk&&S.t-b.t0<.3&&hyp(kk.x-p.x,kk.y-p.y)<1.5&&R()<.42-.2*Math.min(1,A)){S.stat.tackles[0]++;foul(p,kk,true,(Math.cos(kk.face)*(p.x-kk.x)+Math.sin(kk.face)*(p.y-kk.y))<-.2,true)}}}}
+        if(RULES.fouls&&!o&&!S.adv&&kk&&kk.team!==p.team&&!kk.gk&&S.t-b.t0<.3&&hyp(kk.x-p.x,kk.y-p.y)<1.5&&R()<.42-.2*Math.min(1,A)){S.stat.tackles[p.team]++;foul(p,kk,true,(Math.cos(kk.face)*(p.x-kk.x)+Math.sin(kk.face)*(p.y-kk.y))<-.2,true)}}}}
 
   /* ---------- one step ---------- */
   function movePlayer(p,dt){let dvx=0,dvy=0;const has=b.owner===p;
     if(p.stun>0||p.celeb>0||p.down>0){}else if(p.manual){dvx=p.mvx;dvy=p.mvy}
     else{const dx=p.tx-p.x,dy=p.ty-p.y,dist=hyp(dx,dy);if(dist>.2){const sp=Math.min(p.vmax*(has?.78+p.dri*.001:1)*(p.run&&p.en>.1?1:.74),dist*3.4);dvx=dx/dist*sp;dvy=dy/dist*sp}}
     if(p.hes>0){dvx*=.45;dvy*=.45}
-    const ax=dvx-p.vx,ay=dvy-p.vy,a=hyp(ax,ay),mx=(p.dive||p.idx===S.ctrl?16:p.acc)*dt;if(a>mx){p.vx+=ax/a*mx;p.vy+=ay/a*mx}else{p.vx=dvx;p.vy=dvy}
+    const ax=dvx-p.vx,ay=dvy-p.vy,a=hyp(ax,ay),mx=(p.dive||p.idx===HD[p.team].ctrl?16:p.acc)*dt;if(a>mx){p.vx+=ax/a*mx;p.vy+=ay/a*mx}else{p.vx=dvx;p.vy=dvy}
     p.x=clamp(p.x+p.vx*dt,-HX-2.5,HX+2.5);p.y=clamp(p.y+p.vy*dt,-HY-1.8,HY+1.8);p.spd=hyp(p.vx,p.vy);
     const w=p.wind,want=w?w.dir:p.spd>.7&&!p.dive?Math.atan2(p.vy,p.vx):(has||p.gk&&p.hold>0?p.face:Math.atan2(b.y-p.y,b.x-p.x)),tr=(w?16:10)*dt;let df=((want-p.face+Math.PI)%TAU+TAU)%TAU-Math.PI;p.face+=clamp(df,-tr,tr);
     if(p.run&&p.spd>p.vmax*.8)p.en=Math.max(0,p.en-.055*dt);else p.en=Math.min(p.enMax,p.en+(p.spd<2?.05:.03)*dt);
@@ -435,12 +445,13 @@ export function createSim(cfg){
     const z=Math.max(.12,g.zt+gauss()*(.2+(hand?pw*.45:.15)+(100-tk.sho)*.008));kick(tk,Math.cos(ang)*v,Math.sin(ang)*v,(z+4.9*T*T)/T,'shot',null);b.x=P.x;b.y=P.y;b.z=0;
     S.stat.shots[P.team]++;S.shot={team:P.team,p:tk,t:S.t,x:P.x,y:P.y,pen:true};P.taken=true;P.kt=S.t;for(const q of S.players)q.spot=null;
     const gk=P.gk;if(gk&&S.players.indexOf(gk)>=0){const tt=(gk.x-b.x)/b.vx,yh=b.y+b.vy*tt,zh=b.z+b.vz*tt-4.9*tt*tt,right=Math.sign(yh)||1;let side;
-      if(human===0&&gk.team===0&&P.side)side=P.side;else{const r=R(),pr=.47+(gk.pos-60)*.003;side=r<pr?right:r<pr+.07?0:-right}
+      if(HD[gk.team].on&&P.side)side=P.side;else{const r=R(),pr=.47+(gk.pos-60)*.003;side=r<pr?right:r<pr+.07?0:-right}
       gk.diveSet=true;gk.react=side===0?.12:Math.max(0,.01+R()*.2-(gk.ref-60)*.001);gk.diveY=side===0?yh*.25:side===right?yh+gauss()*.3:side*(1.7+R()*1.1);gk.diveZ=Math.max(0,zh);P.guess=side}}
-  function penStep(dt,input){const P=S.pen,tk=P.taker,mine=human===0&&P.team===0,gx=goalX(P.team);P.t+=dt;
+  function penStep(dt){const P=S.pen,tk=P.taker,ht=HD[P.team],hk=HD[1-P.team],mine=ht.on,input=IN[P.team],gx=goalX(P.team);P.t+=dt;
     for(const p of S.players){if(p===tk)continue;p.manual=false;if(p.spot){p.tx=p.spot[0];p.ty=p.spot[1];p.run=hyp(p.tx-p.x,p.ty-p.y)>6}else{p.tx=p.x;p.ty=p.y}movePlayer(p,dt)}
-    if(human===0){const a=input.pen||{y:clamp(input.my||0,-1,1),z:0};if(mine){if(!P.go)P.aim=[clamp(a.y,-1,1),clamp(a.z||0,0,1)]}else P.side=Math.abs(a.y)>.3?Math.sign(a.y):0}
-    if(!P.go){if(mine){P.idle=isQuiet(input)?P.idle+dt:0;if(input.shoot!=null&&P.t>.35)P.go={ay:P.aim[0]*(GY-.25-(A?.3:0)),zt:.25+P.aim[1]*2,pw:clamp(input.shoot,.2,1),hand:true,t:0};else if(P.idle>=3.2||P.t>=9)P.go=aiPen()}   /* (a penalty nobody takes is taken for him, with the numbers the computer would have drawn for itself) */
+    if(mine){const a=input.pen||{y:clamp(input.my||0,-1,1),z:0};if(!P.go)P.aim=[clamp(a.y,-1,1),clamp(a.z||0,0,1)]}
+    if(hk.on){const ik=IN[1-P.team],a=ik.pen||{y:clamp(ik.my||0,-1,1),z:0};P.side=Math.abs(a.y)>.3?Math.sign(a.y):0}   /* (the other side's hand, if it has one, says where its keeper goes) */
+    if(!P.go){if(mine){P.idle=isQuiet(input)?P.idle+dt:0;if(input.shoot!=null&&P.t>.35)P.go={ay:P.aim[0]*(GY-.25-(ht.A?.3:0)),zt:.25+P.aim[1]*2,pw:clamp(input.shoot,.2,1),hand:true,t:0};else if(P.idle>=3.2||P.t>=9)P.go=aiPen()}   /* (a penalty nobody takes is taken for him, with the numbers the computer would have drawn for itself) */
       else if(P.t>=P.at)P.go=aiPen()}
     tk.manual=true;tk.mvx=tk.mvy=0;tk.run=false;
     if(P.go){const g=P.go,ang=Math.atan2(g.ay-P.y,gx-P.x),sx=P.x-Math.cos(ang)*.55,sy=P.y-Math.sin(ang)*.55,dx=sx-tk.x,dy=sy-tk.y,d=hyp(dx,dy)||.001;g.t+=dt;
@@ -450,7 +461,10 @@ export function createSim(cfg){
     if(!P.taken){b.px=b.x=P.x;b.py=b.y=P.y;b.pz=b.z=0;b.vx=b.vy=b.vz=0}}
   let thinkT=0;
   const isQuiet=input=>hyp(input.mx||0,input.my||0)<.16&&!input.pass&&!input.lob&&input.shoot==null&&!input.tackle&&!input.sw&&!input.sprint&&!input.busy;
-  function step(dt,input){const ph=S.phase;step0(dt,input||{});if(ph!=='half'&&ph!=='full')refStep(dt)}
+  /* input is the first hand's and input2 the second's, each as its own player sees the pitch: he attacks to his right. The
+     second hand's side attacks -x here, so what it says is turned half a turn on the way in. */
+  const turned=i=>({mx:-(i.mx||0),my:-(i.my||0),sprint:i.sprint,pass:i.pass,lob:i.lob,shoot:i.shoot,tackle:i.tackle,sw:i.sw,busy:i.busy,pen:i.pen?{y:-i.pen.y,z:i.pen.z}:undefined});
+  function step(dt,input,input2){const ph=S.phase;IN[0]=input||NONE;IN[1]=input2&&HD[1].on?turned(input2):NONE;step0(dt,IN[0]);if(ph!=='half'&&ph!=='full')refStep(dt)}
   function step0(dt,input){S.t+=dt;
     if(S.phase==='half'||S.phase==='full')return;
     if(S.adv)advStep(dt);
@@ -458,25 +472,26 @@ export function createSim(cfg){
     if(S.phase==='dead'){deadStep(dt);if(S.phase==='dead'){const D=S.dead;thinkT-=dt;if(thinkT<=0){thinkT=.12;if(D.type!=='kickoff'){const sx=b.x,sy=b.y;b.x=D.x;b.y=D.y;think(.12);if(!D.done){b.x=sx;b.y=sy}}}
         if(D.type!=='kickoff'){keepOff(D);for(const p of S.players){if(p===D.taker&&D.done)continue;p.manual=false;movePlayer(p,dt)}}}return}
     if(S.wall&&S.t>S.wall.until){for(const q of S.wall.men)q.wall=false;S.wall=null}
-    if(S.pen){if(!S.pen.taken){penStep(dt,input);return}if(!S.shot||S.t-S.pen.kt>3.5)S.pen=null}
-    pickCtrl(input,dt);thinkT-=dt;if(thinkT<=0){thinkT=.12;think(.12)}
-    let hp=human===0&&S.ctrl>=0?S.players[S.ctrl]:null;
-    if(hp){const quiet=isQuiet(input);S.idle=quiet?S.idle+dt:0;if(S.idle>1.2&&b.owner===hp){hp.manual=false;hp=null}
-      else if(A&&!b.owner&&b.passTo===hp&&S.t-(b.t0||0)<1.6&&hyp(b.x-hp.x,b.y-hp.y)>1.4){hp.manual=false;hp=null}}   // a pass on its way to his man: the man goes to meet it, whatever the stick still says from the last one
-    S.help=A&&hp&&b.owner===hp?hp:null;
-    for(const p of S.players){if(p.gk){if(b.owner!==p)dive(p,dt)}else if(p!==hp){p.manual=false;p.press=false}}
-    if(hp)humanAct(hp,input);
+    if(S.pen){if(!S.pen.taken){penStep(dt);return}if(!S.shot||S.t-S.pen.kt>3.5)S.pen=null}
+    for(const h of HD){H=h;pickCtrl(IN[h.team],dt)}H=HD[0];thinkT-=dt;if(thinkT<=0){thinkT=.12;think(.12)}
+    const hps=[null,null];
+    for(const h of HD){let hp=h.on&&h.ctrl>=0?S.players[h.ctrl]:null;
+      if(hp){const quiet=isQuiet(IN[h.team]);h.idle=quiet?h.idle+dt:0;if(h.idle>1.2&&b.owner===hp){hp.manual=false;hp=null}
+        else if(h.A&&!b.owner&&b.passTo===hp&&S.t-(b.t0||0)<1.6&&hyp(b.x-hp.x,b.y-hp.y)>1.4){hp.manual=false;hp=null}}   // a pass on its way to his man: the man goes to meet it, whatever the stick still says from the last one
+      h.help=h.A&&hp&&b.owner===hp?hp:null;hps[h.team]=hp}
+    for(const p of S.players){if(p.gk){if(b.owner!==p)dive(p,dt)}else if(p!==hps[0]&&p!==hps[1]){p.manual=false;p.press=false}}
+    for(const h of HD)if(hps[h.team]){H=h;humanAct(hps[h.team],IN[h.team])}H=HD[0];
     const o0=b.owner;for(const p of S.players)if(p.wind&&p!==o0)p.wind=null;
     if(o0&&o0.wind){const w=o0.wind;w.t+=dt;w.dir=w.aim();if(w.t>=w.dur){o0.wind=null;w.fire()}}
-    else if(o0&&o0!==hp)carrier(o0,dt);else if(o0&&o0===hp&&o0.rs&&S.prot==null){if(o0.rs==='throw')carrier(o0,dt);else{o0.rs=null;o0.fk=null}}   /* (a throw-in nobody throws is thrown for him: it cannot be dribbled) */
+    else if(o0&&o0!==hps[o0.team])carrier(o0,dt);else if(o0&&o0===hps[o0.team]&&o0.rs&&S.prot==null){if(o0.rs==='throw')carrier(o0,dt);else{o0.rs=null;o0.fk=null}}   /* (a throw-in nobody throws is thrown for him: it cannot be dribbled) */
     for(const p of S.players)movePlayer(p,dt);
     for(let i=0;i<S.players.length;i++)for(let j=i+1;j<S.players.length;j++){const p=S.players[i],q=S.players[j],dx=q.x-p.x,dy=q.y-p.y,d=hyp(dx,dy);if(d<.7&&d>.001){const k=(.7-d)/2/d;p.x-=dx*k;p.y-=dy*k;q.x+=dx*k;q.y+=dy*k}}
     if(S.prot){if(S.t>S.prot.until)S.prot=null;else for(const p of S.players)if(p.team!==S.prot.team&&!p.wall){const c=clearOf(p.x,p.y,S.prot.x,S.prot.y,S.prot.r);if(c){const dx=c[0]-p.x,dy=c[1]-p.y,d=hyp(dx,dy),k=Math.min(1,9*dt/(d||1));p.x+=dx*k;p.y+=dy*k}}}
     b.px=b.x;b.py=b.y;b.pz=b.z;
     if(b.owner){const p=b.owner,thr=p.rs==='throw',hands=(p.gk&&p.hold>0&&!p.feet)||thr,fw=thr?.05:hands?.3:.55;b.x=p.x+Math.cos(p.face)*fw;b.y=p.y+Math.sin(p.face)*fw;b.z=thr?2.05:hands?1:0;b.vx=p.vx;b.vy=p.vy;b.vz=0;
       if(goalLine())return;
-      if(S.help===p)for(const q of S.players)if(q.team!==p.team&&!q.gk&&q.hesCd<=0&&hyp(q.x-p.x,q.y-p.y)<2.6){q.hes=.5*A;q.hesCd=2.6}
-      if(!hands&&!S.prot&&!(p.shield>0))for(const q of S.players){if(q.team===p.team||q.gk||q.tackleCd>0||q.stun>0||q.hes>0||(p.wind&&!(human===0&&q.idx===S.ctrl)))continue;   /* a man whose leg is back is not robbed by the computer's men (see wind); the coach's own man still can, as he always could in the moment a man took to choose */if(hyp(q.x-b.x,q.y-b.y)<.8||hyp(q.x-p.x,q.y-p.y)<.86){tackle(q,p,false);break}}}
+      {const hh=HD[p.team];if(hh.help===p)for(const q of S.players)if(q.team!==p.team&&!q.gk&&q.hesCd<=0&&hyp(q.x-p.x,q.y-p.y)<2.6){q.hes=.5*hh.A;q.hesCd=2.6}}
+      if(!hands&&!S.prot&&!(p.shield>0))for(const q of S.players){if(q.team===p.team||q.gk||q.tackleCd>0||q.stun>0||q.hes>0||(p.wind&&!(HD[q.team].on&&q.idx===HD[q.team].ctrl)))continue;   /* a man whose leg is back is not robbed by the computer's men (see wind); the coach's own man still can, as he always could in the moment a man took to choose */if(hyp(q.x-b.x,q.y-b.y)<.8||hyp(q.x-p.x,q.y-p.y)<.86){tackle(q,p,false);break}}}
     else{ballStep(b,dt);if(RULES.fouls)lateHit();if(S.phase==='play'&&!goalLine()){let best=null,bd=9;for(const p of S.players){if(p.noOwn>0||p.stun>0)continue;const kb=p.gk&&inBox(p.x,p.y,p.team),reach=kb?(p.dive?1.6:1.05)-(b.z>1.7?(b.z-1.7)*.5:0):p.wall?.5:.9;if(b.z>(kb?2.5:p.wall?2.15:1.25))continue;   /* (a keeper's hands reach less far to the top of his goal than along the ground) */const d=hyp(p.x-b.x,p.y-b.y);if(d<reach&&d<bd){bd=d;best=p}}if(best)touch(best,bd)}}
     if(S.phase==='play'&&!(b.owner&&b.owner.rs==='throw')&&outOfPlay())return;if(S.phase!=='play')return;   /* (a ball in a thrower's hands is behind the line, and is not out again) */
     if(b.kind==='shot'&&S.shot&&S.t-S.shot.t>4)S.shot=null;

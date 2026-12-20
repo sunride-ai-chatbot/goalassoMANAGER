@@ -1,4 +1,8 @@
-# The match you play, one against another over the network (investigated 2026-12-20, not built)
+# The match you play, one against another over the network (investigated 2026-12-20; being built)
+
+**The owner's word (2026-12-20, late): build it, and two clubs meet at their real strength.**
+
+Built: step 1, the second hand (`cfg.human2`, `step(dt,input,input2)`, `tests/play-sim.test.js`). The rest is below, in the order to build it in.
 
 The owner asked how the played match (`assets/play/`) can be played by two people, each on his own phone, in the
 simplest way there is: **an invitation on WhatsApp → a league and a club → the match.**
