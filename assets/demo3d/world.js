@@ -213,7 +213,7 @@ export function buildWorld(scene,renderer){
    gatePts.forEach(([x],i)=>{const base=x<0?A:B;if(base==null)return;flags.setColorAt(i,col.setHex(base).multiplyScalar(.9))});
    flags.instanceColor&&(flags.instanceColor.needsUpdate=true);   /* split down the middle of every stand, as a segregated ground is */
    bodies.instanceColor&&(bodies.instanceColor.needsUpdate=true)};
- crowd.parts={bodies,heads,smoke,flares,flags};   /* (for a view that tunes them to its own light) */
+ crowd.parts={bodies,heads,smoke,flares,flags,people};   /* (for a view that tunes them to its own light) */
  const goals=[makeGoal(scene,-1),makeGoal(scene,1)];return{sun,goals,crowdCount:people.length,crowd,pitch,apron,ads:admat,adtex};   /* pitch, apron and the boards are handed back so a view can dress them (the match you play does) */
 }
 function makeGoal(scene,side){const g=new T.Group();g.position.x=side*52.5;g.scale.x=side;scene.add(g);const post=mat(0xf5f5e8,{roughness:.45});for(const z of [-3.66,3.66]){tube(g,[0,0,z],[0,2.44,z],.065,post);tube(g,[0,2.44,z],[2.1,1.9,z],.035,post);tube(g,[2.1,1.9,z],[2.1,0,z],.035,post)}tube(g,[0,2.44,-3.66],[0,2.44,3.66],.065,post);

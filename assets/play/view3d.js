@@ -15,6 +15,7 @@ import {makeBall} from '../demo3d/actors.js';
 import {makeBody,makeFlag,makeCard,BONE,loadMan} from './body.js';
 import {createMotion,drive,driveRef,driveGone} from './motion.js';
 import {MASTS,createShadows,groundMaterial,createPost,noiseTexture} from './look.js';
+import {buildCrowd} from './arena.js';
 
 const LAMP=1.5;                                 // how bright one bank of lamps is on a man (the ground has its own measure, in look.js)
 /* the men's own surface is a file (body.js, loadMan); whoever makes this view waits for it, and gets the lofted body if it does not come */
@@ -76,6 +77,8 @@ export function createView3D(stage,teams,opts={}){
   scene.traverse(o=>{if(o.isDirectionalLight)o.visible=false});
   for(const m of MASTS){const l=new T.PointLight(0xf3f6ff,LAMP,0,0);l.position.set(m[0],m[1],m[2]);scene.add(l)}
   const shadows=createShadows(renderer),post=opts.noFx?null:createPost(renderer),dressed=dressPitch(scene,world,cut,shadows.uniforms),stars=starShadows(scene,28),dummy=new T.Object3D();
+  /* the people in the stands are this view's own (arena.js): drawn figures in place of the world's flat cut-outs */
+  const crowd=(()=>{try{const c=buildCrowd(scene,world,{cutZ:cut.constant,a:teams[0].kit,b:teams[1].kit,film:shadows.uniforms.uFilm});if(c){const cp=world.crowd.parts;cp.bodies.visible=cp.heads.visible=false}return c}catch(e){return null}})();
   /* what throws a shadow besides the men: the ball and the frames of the two goals */
   const ballSh=new T.Mesh(new T.SphereGeometry(BR,12,8),shadows.material);shadows.scene.add(ballSh);
   { const pg=new T.CylinderGeometry(.065,.065,2.44,6),cg=new T.CylinderGeometry(.065,.065,7.32,6);for(const e of [-1,1]){for(const z of [-3.66,3.66]){const m=new T.Mesh(pg,shadows.material);m.position.set(e*52.5,1.22,z);shadows.scene.add(m)}const c=new T.Mesh(cg,shadows.material);c.rotation.x=Math.PI/2;c.position.set(e*52.5,2.44,0);shadows.scene.add(c)} }
@@ -176,7 +179,7 @@ export function createView3D(stage,teams,opts={}){
   const api={kind:'3d',fps:null,level,pen:false,draw,pose,actors,resize:()=>{quality()},look:{renderer,scene,camera,shadows,post,world},
     /* where a point of the pitch (x along, y across, z up) is on the screen */
     point(x,y,z){v.set(x,z||0,y).project(camera);return v.z>1?null:[(v.x*.5+.5)*W,(-v.y*.5+.5)*H]},
-    goal(team,y){netI=team===0?1:0;netT=0;netZ=y||0;if(world.crowd)world.crowd.cheer=1},
+    goal(team,y){netI=team===0?1:0;netT=0;netZ=y||0;if(world.crowd)world.crowd.cheer=1;if(crowd)crowd.cheer(team===0?-1:1)},   /* (the half of the ground that scored is the one that leaps: a side's people stand behind its own goal) */
     /* where a label for him goes on the screen: over his head, or (low) on the grass just under his feet */
     screen(p,low){v.set(p.x,low?0:2.15*PS,p.y).project(camera);return v.z>1?null:[(v.x*.5+.5)*W,(-v.y*.5+.5)*H+(low?11:0)]},
     dispose(){if(disposed)return;disposed=true;const gs=new Set(),ms=new Set(),ts=new Set();scene.traverse(o=>{if(o.geometry)gs.add(o.geometry);if(o.skeleton)o.skeleton.dispose();for(const m of (Array.isArray(o.material)?o.material:o.material?[o.material]:[])){ms.add(m);for(const x of Object.values(m))if(x&&x.isTexture)ts.add(x)}});
