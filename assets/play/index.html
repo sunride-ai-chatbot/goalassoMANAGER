@@ -18,9 +18,13 @@ import {createGame} from './game.js';
 const q=new URLSearchParams(location.search);
 const squad=(base,seed)=>['GK','DF','DF','DF','DF','MF','MF','MF','FW','FW','FW'].map((slot,i)=>({pid:seed+i,slot,name:'שחקן '+(i+1),short:'שחקן '+(i+1),number:i+1,fit:100,
   at:[0,1,2,3,4,5].map(k=>base+((i*7+k*5)%9)-4+(slot==='FW'&&k===1?6:0)+(slot==='DF'&&k===4?6:0)+(slot==='DF'&&k===1?-12:0))}));
+/* two phones in the lab: ?net=host and ?net=guest in two tabs of one browser, joined by a BroadcastChannel that can be made
+   late and lossy (&lag=90&jit=30&loss=.02, milliseconds one way). The guest's own eleven is first on its page. */
+const NET=q.get('net'),link=()=>{const ch=new BroadcastChannel('goalasso-play-'+(q.get('room')||'lab')),lag=+q.get('lag')||0,jit=+q.get('jit')||0,loss=+q.get('loss')||0;let h=null;
+  ch.onmessage=e=>{if(Math.random()<loss)return;const d=lag+(Math.random()*2-1)*jit;if(d>0)setTimeout(()=>h&&h(e.data),d);else h&&h(e.data)};return {send:m=>ch.postMessage(m),on:f=>{h=f}}};
 function open(human){
-  const g=createGame(document.body,{human,view:q.get('view')||'auto',half:+q.get('half')||180,assist:q.has('assist')?+q.get('assist'):.7,quality:+q.get('q')||0,fixedQuality:q.has('q'),pace:q.has('pace')?+q.get('pace'):.9,vs:'<b>יריבה ברמה שלכם</b> · מעבדה: שתי קבוצות כלליות',autostart:q.has('auto')||human<0,seed:q.has('seed')?+q.get('seed'):undefined,
-    teams:[{name:'הכחולים',short:'כחולים',kit:'#1f5fd1',trim:'#ffffff',gkKit:'#f2c230',k:1,players:squad(66,100)},{name:'האדומים',short:'אדומים',kit:'#d62839',trim:'#ffffff',gkKit:'#29a985',k:1,players:squad(64,200)}]},
+  const g=createGame(document.body,{human,net:NET?{role:NET,link:link()}:null,view:q.get('view')||'auto',half:+q.get('half')||180,assist:q.has('assist')?+q.get('assist'):.7,quality:+q.get('q')||0,fixedQuality:q.has('q'),pace:q.has('pace')?+q.get('pace'):.9,vs:'<b>יריבה ברמה שלכם</b> · מעבדה: שתי קבוצות כלליות',autostart:q.has('auto')||human<0,seed:q.has('seed')?+q.get('seed'):undefined,
+    teams:(t=>NET==='guest'?[t[1],t[0]]:t)([{name:'הכחולים',short:'כחולים',kit:'#1f5fd1',trim:'#ffffff',gkKit:'#f2c230',k:1,players:squad(66,100)},{name:'האדומים',short:'אדומים',kit:'#d62839',trim:'#ffffff',gkKit:'#29a985',k:1,players:squad(64,200)}])},
     {onFull:r=>{document.getElementById('out').textContent='התוצאה: '+r.score.join(' : ')},onQuit:r=>{document.getElementById('out').textContent='הופסק בדקה '+r.minute},onCancel:()=>{}});
   window.__game=g;
 }

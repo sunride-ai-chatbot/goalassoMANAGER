@@ -1,8 +1,14 @@
 // The match you play: the loop that joins the simulation to a picture and to a pair of hands.
 // createGame(host,cfg,cb) fills `host` (an element that covers the screen) and returns {dispose, sim, …}. It knows nothing
 // of the career: cb.onEvent is told what happened, cb.onHalf / cb.onFull / cb.onQuit hand the match back.
+//
+// Two phones (cfg.net = {role:'host'|'guest', link:{send(message), on(handler)}}; net.js, docs/live-duel.md). The host runs
+// the match as always, with a second hand whose thumbs arrive over the link, and sends what the picture reads ten times a
+// second. The guest has no match at all: it sends its thumbs and draws the copy it is sent, in which it is team 0 and plays
+// to the right — so cfg.teams on the guest's phone is its own eleven first. Nobody can pause a match two people are in.
 import {createSim} from './sim.js';
 import {createView2D} from './view2d.js';
+import {createPacker,turn,createGhost,createHandOut,createHandIn,RATE} from './net.js';
 
 const CSS=`
 .pl-root{position:fixed;inset:0;z-index:13000;background:#030817;color:#f8fafc;font-family:Heebo,Arial,sans-serif;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;direction:ltr}
@@ -75,6 +81,8 @@ export function createGame(host,cfg,cb={}){
   const ac=new AbortController(),on=(el,ev,fn,o)=>el.addEventListener(ev,fn,Object.assign({signal:ac.signal},o||{}));
   let sim=null,S=null,view=null,raf=0,last=0,acc=0,running=false,disposed=false,rot=false,LW=0,LH=0,half=cfg.half||180,pace=cfg.human===-1?1:clamp(+cfg.pace||1,.6,1),msgT=0,tagKey='',mode='',shootAt=0,passAt=0;
   const input={mx:0,my:0,sprint:false,pass:false,lob:false,shoot:null,tackle:false,sw:false},keys=new Set();let jid=null,jx=0,jy=0,jox=0,joy=0;
+  const net=cfg.net||null,isGuest=!!net&&net.role==='guest',isHost=!!net&&net.role==='host';let pk=null,hin=null,hout=isGuest?createHandOut():null,ghost=isGuest?createGhost(T,{rate:RATE}):null,lastSnap=0,halfOn=false,halfAt=0,rdyAt=0,waitAt=0,peerGone=false;
+  if(net)$('.pl-pause').hidden=true;
 
   /* a phone held upright is turned in CSS, so the pitch is always wide whatever the rotation lock says */
   function layout(){const w=innerWidth,h=innerHeight;rot=h>w*1.05;root.classList.toggle('pl-rot',rot);LW=rot?h:w;LH=rot?w:h;
@@ -93,6 +101,9 @@ export function createGame(host,cfg,cb={}){
   const jend=e=>{if(e.pointerId!==jid)return;jid=null;jx=jy=0;stick.classList.remove('on');knob.style.transform='';stick.style.left=stick.style.top=''};on(root,'pointerup',jend);on(root,'pointercancel',jend);
   function press(k,down){const now=performance.now();
     if(k==='run'){input.sprint=down;return}
+    /* the guest's picture is a little late, so it does not decide what a press was: it says which button and for how long */
+    if(isGuest){if(k==='pass'){if(down)passAt=now;else if(passAt){hout.pass(now-passAt);passAt=0}}
+      else if(k==='shoot'){if(down){shootAt=now;pow.classList.add('on')}else if(shootAt){hout.shoot(Math.min(1,.25+(now-shootAt)/700*.75));shootAt=0;pow.classList.remove('on')}}return}
     if(k==='pass'){if(penNow())return;if(down){if(hasBall())passAt=now;else input.sw=true}else if(passAt){if(now-passAt>300)input.lob=true;else input.pass=true;passAt=0}}
     if(k==='shoot'){if(down){if(canKick()){shootAt=now;pow.classList.add('on')}else if(!penNow())input.tackle=true}else if(shootAt){input.shoot=Math.min(1,.25+(now-shootAt)/700*.75);shootAt=0;pow.classList.remove('on')}}}
   for(const el of root.querySelectorAll('.pl-b')){const k=el.dataset.b;on(el,'pointerdown',e=>{e.preventDefault();e.stopPropagation();try{el.setPointerCapture(e.pointerId)}catch(_){}el.classList.add('on');press(k,true)});
@@ -118,16 +129,17 @@ export function createGame(host,cfg,cb={}){
       ${cfg.vs?`<p class="pl-vs">${cfg.vs}</p>`:''}
       <button type="button" class="pl-go" data-go>לשריקת הפתיחה</button>${cb.onCancel?'<button type="button" class="pl-alt" data-cancel>חזרה</button>':''}`,
     {'[data-len]':(e,el)=>{half=+el.dataset.len;for(const x of panel.querySelectorAll('[data-len]'))x.setAttribute('aria-pressed',String(x===el))},'[data-go]':()=>start(),'[data-cancel]':()=>{const f=cb.onCancel;dispose();f()}})}
-  function pausePanel(){if(!running||!S||S.phase==='full')return;show(`<h2>הפסקה</h2>${scoreHTML()}<button type="button" class="pl-go" data-go>ממשיכים</button>${cb.onQuit?'<button type="button" class="pl-alt" data-quit>לסיים בצפייה: המשחק ימשיך לבד מהדקה הזאת</button>':''}`,
+  function pausePanel(){if(net||!running||!S||S.phase==='full')return;show(`<h2>הפסקה</h2>${scoreHTML()}<button type="button" class="pl-go" data-go>ממשיכים</button>${cb.onQuit?'<button type="button" class="pl-alt" data-quit>לסיים בצפייה: המשחק ימשיך לבד מהדקה הזאת</button>':''}`,
     {'[data-go]':()=>hide(),'[data-quit]':()=>{const f=cb.onQuit,st=result();dispose();f(st)}})}
-  function halfPanel(){show(`<h2>מחצית</h2>${scoreHTML()}<p>בעיטות: ${S.stat.shots[0]} · ${S.stat.shots[1]} · למסגרת: ${S.stat.sot[0]} · ${S.stat.sot[1]}</p><button type="button" class="pl-go" data-go>למחצית השנייה</button>${cb.onHalf?'<button type="button" class="pl-alt" data-subs>חילופים</button>':''}`,
+  function halfPanel(){if(net){halfOn=true;halfAt=performance.now();show(`<h2>מחצית</h2>${scoreHTML()}<p>בעיטות: ${S.stat.shots[0]} · ${S.stat.shots[1]} · למסגרת: ${S.stat.sot[0]} · ${S.stat.sot[1]}</p><p class="pl-vs">המחצית השנייה מתחילה מיד</p>`,{});return}
+    show(`<h2>מחצית</h2>${scoreHTML()}<p>בעיטות: ${S.stat.shots[0]} · ${S.stat.shots[1]} · למסגרת: ${S.stat.sot[0]} · ${S.stat.sot[1]}</p><button type="button" class="pl-go" data-go>למחצית השנייה</button>${cb.onHalf?'<button type="button" class="pl-alt" data-subs>חילופים</button>':''}`,
     {'[data-go]':()=>{sim.secondHalf();hide()},'[data-subs]':()=>cb.onHalf(api)})}
   function fullPanel(){show(`<h2>שריקת הסיום</h2>${scoreHTML()}<button type="button" class="pl-go" data-go>לתוצאה</button>`,{'[data-go]':()=>{const f=cb.onFull,st=result();dispose();f&&f(st)}})}
   const result=()=>({score:[...S.score],minute:Math.min(90,Math.floor(S.clock/60)),stat:JSON.parse(JSON.stringify(S.stat)),half:S.half});
 
   /* ---------- the loop ---------- */
   const nameOf=(team,pid)=>{const p=T[team]&&T[team].players.find(p=>p.pid===pid);return p?(p.short||p.name):''};
-  function events(){for(const e of sim.drain()){
+  function handle(e){
       if(e.type==='goal'){view.goal&&view.goal(e.team,e.y);say(`${e.pen?'שער בפנדל!':e.fk?'שער בבעיטה חופשית!':'שער!'} ${esc(e.pid!=null?nameOf(e.team,e.pid):'שער עצמי')}<small>${esc(T[e.team].name)} · ${e.m}′</small>`,2600)}
       else if(e.type==='shot'&&e.pen)say(e.sub==='save'?`הפנדל נהדף! ${esc(nameOf(e.gkTeam,e.gk))}`:'הפנדל הוחמץ',1900);
       else if(e.type==='shot'&&e.sub==='save')say(`הצלה של ${esc(nameOf(e.gkTeam,e.gk))}`,1300,true);
@@ -141,9 +153,10 @@ export function createGame(host,cfg,cb={}){
       else if(e.type==='keeper')say(`${esc(nameOf(e.team,e.pid))} עומד בשער`,1600,true);
       else if(e.type==='dead'&&e.kind==='fk'){if(!msgT||msg.classList.contains('sm'))say((e.ind?'בעיטה חופשית עקיפה':'בעיטה חופשית')+`<small>${esc(T[e.team].short||T[e.team].name)}</small>`,1300,true)}
       else if(e.type==='dead'&&e.kind!=='kickoff'&&e.kind!=='pen')say(({corner:'קרן',throw:'זריקת חוץ',gk:'בעיטת שער'})[e.kind]+`<small>${esc(T[e.team].short||T[e.team].name)}</small>`,1100,true);
-      else if(e.type==='half'){cb.onEvent&&cb.onEvent(e,S);halfPanel();continue}
-      else if(e.type==='full'){cb.onEvent&&cb.onEvent(e,S);fullPanel();continue}
-      cb.onEvent&&cb.onEvent(e,S)}}
+      else if(e.type==='half'){cb.onEvent&&cb.onEvent(e,S);halfPanel();return}
+      else if(e.type==='full'){cb.onEvent&&cb.onEvent(e,S);fullPanel();return}
+      cb.onEvent&&cb.onEvent(e,S)}
+  function events(){for(const e of sim.drain()){pk&&pk.event(e);handle(e)}}
   function hud(now){root.classList.toggle('pl-cine',S.phase==='goal'&&view&&view.kind==='3d');$('[data-s0]').textContent=S.score[0];$('[data-s1]').textContent=S.score[1];$('[data-clock]').textContent=Math.min(90,Math.floor(S.clock/60))+'′';
     if(msgT&&now>msgT){msg.classList.remove('on');msgT=0}
     const c=S.ctrl>=0?S.players[S.ctrl]:null,P=cfg.human===-1?null:penNow(),m=P?'pen':hasBall()?(c.rs==='throw'?'thr':'att'):'def';
@@ -159,18 +172,39 @@ export function createGame(host,cfg,cb={}){
     const g=radar,w=264,h=172,X=x=>(x+56)/112*w,Y=y=>(y+37)/74*h;g.clearRect(0,0,w,h);g.strokeStyle='rgba(255,255,255,.45)';g.lineWidth=2;g.strokeRect(X(-52.5),Y(-34),X(52.5)-X(-52.5),Y(34)-Y(-34));g.beginPath();g.moveTo(X(0),Y(-34));g.lineTo(X(0),Y(34));g.stroke();
     for(const p of S.players){g.fillStyle=p.idx===S.ctrl?'#00FF9D':T[p.team].kit;g.beginPath();g.arc(X(p.x),Y(p.y),p.idx===S.ctrl?7:5,0,7);g.fill();if(p.idx!==S.ctrl){g.strokeStyle='rgba(255,255,255,.7)';g.lineWidth=1;g.stroke()}}
     g.fillStyle='#fff';g.beginPath();g.arc(X(S.ball.x),Y(S.ball.y),4,0,7);g.fill()}
-  function frame(now){if(disposed)return;raf=requestAnimationFrame(frame);if(!S){if(view&&view.idle)view.idle(now);return}   /* (before the whistle the picture is the ground itself, seen from high on the near side) */
-    if(running){acc+=Math.max(0,Math.min(.1,(now-last)/1000));last=now;const inp=readInput();let n=0;while(acc>=DT&&n<6){sim.step(DT*pace,inp);inp.pass=inp.lob=inp.sw=inp.tackle=false;inp.shoot=null;acc-=DT;n++}if(n===6)acc=0;events()}
-    if(disposed)return;hud(now);view.draw(S,now)}
-  function start(){sim=createSim({teams:T.map(t=>({name:t.name,k:t.k||1,players:t.players})),human:cfg.human==null?0:cfg.human,half:half*pace /* a slower match is not a longer one */,seed:cfg.seed,kickoff:cfg.kickoff,assist:cfg.assist||0});S=sim.S;api.sim=sim;hide();cb.onStart&&cb.onStart({half})}
+  /* the other phone's man has the ball (or the penalty is his) at this instant: what its press means depends on it */
+  const has2=()=>{const c=S&&S.ctrl2>=0?S.players[S.ctrl2]:null,P=S&&S.pen;return !!(c&&S.ball.owner===c)||!!(P&&!P.taken&&P.team===1&&!P.go)};
+  if(net)net.link.on(m=>{if(disposed||!m)return;
+    if(isHost){if(m.t==='rdy'){if(!S&&view&&waitAt)start()}else if(m.t==='i'&&hin)hin.take(m,performance.now(),has2)}
+    else if(m.t==='s'){try{ghost.push(turn(m.d),performance.now())}catch(e){api.error=String(e&&e.message||e)}}});
+  /* the host between frames: packets go out whether the match is running or standing at the break (a break is a state too),
+     the second half begins by itself, and a guest who has gone quiet leaves his team to play on by itself */
+  function pump(now){if(now-lastSnap>=1000/RATE-3){lastSnap=now;net.link.send({t:'s',d:pk.snap()})}
+    if(halfOn&&now-halfAt>7000){halfOn=false;sim.secondHalf();hide()}
+    const quiet=hin.last>0&&now-hin.last>6000;if(quiet&&!peerGone){peerGone=true;hin.quiet();say('השחקן השני לא מחובר<small>הקבוצה שלו ממשיכה לבד</small>',4000,true)}else if(!quiet)peerGone=false}
+  /* the guest: no match of its own. Its thumbs go out, and it draws the moment its copy has reached */
+  function gframe(now){const dtR=Math.max(0,Math.min(.1,(now-last)/1000));last=now;const inp=readInput(),m=hout.packet(inp,now);if(m)net.link.send(m);
+    if(!ghost.advance(now,dtR,pace)){if(now-rdyAt>900){rdyAt=now;net.link.send({t:'rdy'})}if(view&&view.idle)view.idle(now);return}
+    if(!S){S=ghost.S;hide();cb.onStart&&cb.onStart({half})}
+    const P=penNow();if(P&&P.team===0&&!P.go&&inp.pen)P.aim=[clamp(inp.pen.y,-1,1),clamp(inp.pen.z,0,1)];   /* (his own aim is shown where his thumb is now, not where it was) */
+    for(const e of ghost.events()){handle(e);if(disposed)return}
+    if(halfOn&&S.phase!=='half'){halfOn=false;hide()}
+    if(ghost.stale>2500&&S.phase!=='full')say('ממתין לחיבור…',700,true);
+    hud(now);view.draw(S,now)}
+  function frame(now){if(disposed)return;raf=requestAnimationFrame(frame);if(isGuest)return gframe(now);
+    if(!S){if(view&&view.idle)view.idle(now);if(isHost&&waitAt&&now-waitAt>15000)start();return}   /* (before the whistle the picture is the ground itself, seen from high on the near side) */
+    if(running){acc+=Math.max(0,Math.min(.1,(now-last)/1000));last=now;const inp=readInput();let n=0;while(acc>=DT&&n<6){sim.step(DT*pace,inp,hin?hin.input:undefined);if(hin){hin.spent();pk.watch()}inp.pass=inp.lob=inp.sw=inp.tackle=false;inp.shoot=null;acc-=DT;n++}if(n===6)acc=0;events()}
+    if(disposed)return;if(isHost)pump(now);hud(now);view.draw(S,now)}
+  function start(){if(isGuest||S)return;sim=createSim({teams:T.map(t=>({name:t.name,k:t.k||1,players:t.players})),human:cfg.human==null?0:cfg.human,human2:isHost,half:half*pace /* a slower match is not a longer one */,seed:cfg.seed,kickoff:cfg.kickoff,assist:cfg.assist||0,assist2:cfg.assist2==null?cfg.assist||0:cfg.assist2});S=sim.S;api.sim=sim;
+    if(isHost){pk=createPacker(sim);hin=createHandIn();waitAt=0}hide();cb.onStart&&cb.onStart({half})}
   async function boot(){layout();setView(createView2D(stage,T));
     if(cfg.view!=='2d'){try{const gl=document.createElement('canvas').getContext('webgl2')||document.createElement('canvas').getContext('webgl');if(gl){const m=await import('./view3d.js');await m.ready;if(!disposed)setView(m.createView3D(stage,T,{low:matchMedia('(pointer:coarse)').matches,level:cfg.quality|0,fixed:!!cfg.fixedQuality,hint:()=>sim&&sim.hint(input),onSlow:()=>{if(!disposed&&view.kind==='3d'){setView(createView2D(stage,T));api.fellBack=true}}}))}}catch(e){api.error=String(e&&e.message||e);if(!disposed&&(!view||view.kind!=='2d'))setView(createView2D(stage,T))}}
-    api.view=()=>view.kind;if(!disposed){if(cfg.autostart){start()}else introPanel();raf=requestAnimationFrame(frame)}}
+    api.view=()=>view.kind;if(!disposed){if(net){show(`<h2>${isHost?'ממתין לשחקן השני…':'מתחבר למשחק…'}</h2><p>${esc(T[0].name)} · ${esc(T[1].name)}</p>`,{});waitAt=performance.now()}else if(cfg.autostart){start()}else introPanel();raf=requestAnimationFrame(frame)}}
   function dispose(){if(disposed)return;disposed=true;running=false;cancelAnimationFrame(raf);ac.abort();try{view&&view.dispose()}catch(e){}root.remove()}
   const api={dispose,sim:null,fellBack:false,error:null,view:()=>view?view.kind:'',get running(){return running},get state(){return S},resume:hide,result,
     /* after substitutions at the break: the coach's eleven as it stands now */
     setTeam(i,players){T[i].players=players;sim&&sim.setTeam(i,players)},press,input,pause:pausePanel,hold(v){running=!v;last=performance.now();acc=0},
     /* for a test or a script: advance the match without a clock */
     advance(seconds,inp){const n=Math.round(seconds/DT);for(let i=0;i<n&&S&&S.phase!=='full'&&S.phase!=='half';i++){sim.step(DT,inp||input);if(inp){inp.pass=inp.lob=inp.sw=inp.tackle=false;inp.shoot=null}view&&view.pose&&view.pose(S)}events()},
-    get viewApi(){return view}};
+    get viewApi(){return view},get ghost(){return ghost},net:net?net.role:''};
   boot();return api}

@@ -2,7 +2,21 @@
 
 **The owner's word (2026-12-20, late): build it, and two clubs meet at their real strength.**
 
-Built: step 1, the second hand (`cfg.human2`, `step(dt,input,input2)`, `tests/play-sim.test.js`). The rest is below, in the order to build it in.
+Built:
+
+1. **The second hand** (`cfg.human2`, `step(dt,input,input2)`; `tests/play-sim.test.js`).
+2. **`assets/play/net.js`** and the two roles of `game.js` (`cfg.net = {role, link}`; `tests/play-net.test.js`): the host packs
+   (`createPacker`), the guest turns the packet half a turn (`turn`) and keeps a copy of the match (`createGhost`), and its
+   thumbs cross as counts of presses that the host reads (`createHandOut` / `createHandIn`). A packet is JSON, **about a
+   thousand characters** ten times a second — the 220 bytes below were a binary packing that was measured and not written,
+   since what Supabase counts is messages and not bytes. In the suite, over a link of 90 ± 30 ms with one packet in fifty
+   lost: the guest's men 2.6 cm from where the match had them, every kick and tackle drawn, no planted foot sliding more
+   than 3 cm, every goal told once; the same on a link of 180 ± 70 ms with one in twelve lost. `assets/play/index.html?net=host`
+   and `?net=guest` in two tabs of one browser (a BroadcastChannel that can be made late and lossy: `&lag=90&jit=30&loss=.02`)
+   is the lab, and both views drew a match there. Nobody can pause a match two people are in; the second half begins by
+   itself; a guest who goes quiet leaves his team to play on.
+
+The rest is below, in the order to build it in.
 
 The owner asked how the played match (`assets/play/`) can be played by two people, each on his own phone, in the
 simplest way there is: **an invitation on WhatsApp → a league and a club → the match.**
