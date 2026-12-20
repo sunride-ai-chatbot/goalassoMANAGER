@@ -9,7 +9,7 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),asse
   for(const f of ['body','motion','motion-lab','sim'])fs.writeFileSync(path.join(dir,f+'.js'),fs.readFileSync('assets/play/'+f+'.js','utf8').replace("'../demo3d/vendor/three.js'","'./three.js'"));
   const load=f=>import(pathToFileURL(path.join(dir,f)).href);
   try{
-  const T=await load('three.js'),{makeBody,BONE:B,DIM,ZONE}=await load('body.js'),{createMotion,GAIT,drive}=await load('motion.js'),{createSim}=await load('sim.js'),{setup,SCRIPTS}=await load('motion-lab.js');
+  const T=await load('three.js'),{makeBody,BONE:B,DIM,ZONE,makeFlag,makeCard}=await load('body.js'),{createMotion,GAIT,drive,driveRef,driveGone}=await load('motion.js'),{createSim}=await load('sim.js'),{setup,SCRIPTS}=await load('motion-lab.js');
   let MATCH='';const PI=Math.PI,wrap=a=>{a=(a+PI)%(2*PI);if(a<0)a+=2*PI;return a-PI},V=()=>new T.Vector3();
   const finite=b=>b.bones.every(n=>Number.isFinite(n.quaternion.x+n.quaternion.y+n.quaternion.z+n.quaternion.w+n.position.x+n.position.y+n.position.z))&&Number.isFinite(b.group.position.x+b.group.position.z+b.group.rotation.y);
 
@@ -107,17 +107,18 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),asse
     const w=V(),q=new T.Quaternion(),toe=V(),heel=V(),BR=.135;
     const match=o=>{const sim=createSim({teams:[team(100),team(200)],human:o.human==null?-1:o.human,half:o.half||75,seed:o.seed,assist:o.assist||0}),S=sim.S,dt=1/60,ctx={},drawn={x:0,y:BR,z:0},from={x:0,y:0,z:0};
       const A=S.players.map(p=>{const size=1.1*(.962+((Math.imul((p.pid|0)+17,2654435761)>>>0)%1000)/1000*.085)*(p.gk?1.03:1),body=makeBody({id:p.pid,keeper:p.gk});return {p,body,size,m:createMotion(body,{scale:size,ballR:BR}),st:{},had:false,from:null,own:[0,0],acc:[0,0],prev:[null,null],was:[false,false],rs:0}});
-      const R={kicks:0,tackles:0,lunges:0,dives:0,touches:0,stances:0,slide:0,owned:0,ownedGK:0,miss:0,goals:0};let free=false,goalT=0,rnd=o.seed*7919+1;const rand=()=>{rnd=(rnd*1103515245+12345)&0x7fffffff;return rnd/0x7fffffff};
+      const R={kicks:0,tackles:0,lunges:0,dives:0,touches:0,stances:0,slide:0,owned:0,ownedGK:0,miss:0,goals:0,falls:0,throws:0};let free=false,goalT=0,rnd=o.seed*7919+1;const rand=()=>{rnd=(rnd*1103515245+12345)&0x7fffffff;return rnd/0x7fffffff};
       for(let f=0;f<60*((o.half||75)*2+30);f++){let inp=null;
         if(o.human!=null){const c=S.players[S.ctrl]||S.players[1],b=S.ball,has=b.owner===c,ang=has?(rand()-.5)*1.2:Math.atan2(b.y-c.y,b.x-c.x)+(rand()-.5)*.6;inp={x:Math.cos(ang),y:Math.sin(ang),sprint:rand()<.5,pass:false,lob:false,sw:false,tackle:false,shoot:null};
           if(has){if(rand()<.02)inp.pass=true;else if(rand()<.008)inp.shoot=.4+rand()*.6;else if(rand()<.004)inp.lob=true}else{if(rand()<.03)inp.tackle=true;if(rand()<.01)inp.sw=true}}
         sim.step(dt,inp);if(S.phase==='half')sim.secondHalf();if(S.phase==='full')break;const b=S.ball,own=b.owner;goalT=S.phase==='goal'?goalT+dt:0;
         ctx.ball=b;ctx.own=own;ctx.live=S.phase==='play';ctx.scorer=S.phase==='goal'?S.players.find(p=>p.celeb>0):null;ctx.goalT=goalT;ctx.drawn=drawn;ctx.cam=S.phase==='goal'?{x:b.x*.8,z:b.y+9}:null;ctx.free=free;free=!own;
         for(const a of A){const p=a.p,st=drive(p,a,ctx),k=a.size;a.m.update(st,dt);a.body.group.scale.setScalar(k);a.body.group.updateMatrixWorld(true);assert.ok(finite(a.body),'a match: every bone of every man is somewhere');
-          if(st.kick&&st.kick.fire&&!a.kf)R.kicks++;a.kf=!!(st.kick&&st.kick.fire);if(st.tackle&&!a.tk0){R.tackles++;if(st.tackle.lunge)R.lunges++}a.tk0=!!st.tackle;if(st.dive&&!a.dv0)R.dives++;a.dv0=!!st.dive;if(st.from)R.touches++;
+          if(st.kick&&st.kick.fire&&!a.kf)R.kicks++;a.kf=!!(st.kick&&st.kick.fire);if(st.tackle&&!a.tk0){R.tackles++;if(st.tackle.lunge)R.lunges++}a.tk0=!!st.tackle;if(st.dive&&!a.dv0)R.dives++;a.dv0=!!st.dive;if(st.from)R.touches++;if(st.down&&!a.dn0)R.falls++;a.dn0=!!st.down;if(st.over&&!a.ov0)R.throws++;a.ov0=!!st.over;
           for(let i=0;i<2;i++){const ft=a.m.feet[i],fb=a.body.bones[i?B.footR:B.footL];
             /* a foot that something has taken from the stride, counted from the moment nothing asks for it any more */
-            a.own[i]=(ft.busy||ft.hold)&&!st.kick&&!st.tackle&&!st.dive?a.own[i]+dt:0;if(p.gk)R.ownedGK=Math.max(R.ownedGK,a.own[i]);else R.owned=Math.max(R.owned,a.own[i]);R.miss=Math.max(R.miss,ft.miss);
+            a.own[i]=(ft.busy||ft.hold)&&!st.kick&&!st.tackle&&!st.dive&&!a.m.FL.on?a.own[i]+dt:0;   // (nor while he is on the ground after a foul)
+            if(p.gk)R.ownedGK=Math.max(R.ownedGK,a.own[i]);else R.owned=Math.max(R.owned,a.own[i]);R.miss=Math.max(R.miss,ft.miss);
             fb.getWorldPosition(w);fb.getWorldQuaternion(q);toe.set(0,-DIM.ankle,DIM.ballOfFoot).applyQuaternion(q).multiplyScalar(k).add(w);heel.set(0,-DIM.ankle,-DIM.heel).applyQuaternion(q).multiplyScalar(k).add(w);
             const planted=ft.down&&!ft.busy&&!st.dive&&a.rs===a.m.resets;                                  // (a restart puts a man somewhere else: that is not a slide)
             if(planted&&a.was[i]&&a.prev[i])a.acc[i]+=Math.min(Math.hypot(toe.x-a.prev[i][0],toe.z-a.prev[i][1]),Math.hypot(heel.x-a.prev[i][2],heel.z-a.prev[i][3]));
@@ -129,7 +130,7 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),asse
     /* PLAY_MOTION_SEEDS=1,2,3 prints the same numbers for other matches (how much room the limits below have) */
     if(process.env.PLAY_MOTION_SEEDS)for(const sd of process.env.PLAY_MOTION_SEEDS.split(',').map(Number))for(const o of [{seed:sd},{seed:sd,human:0,assist:.7}]){const r=match(o);console.log(JSON.stringify(o),JSON.stringify(Object.fromEntries(Object.entries(r).map(([k,v])=>[k,Math.round(v*1000)/1000]))))}
     const ai=match({seed:7}),hand=match({seed:3,human:0,assist:.7});
-    assert.ok(ai.kicks>60&&ai.tackles>15&&ai.touches>60&&ai.stances>6000,'a match between two computers is a match: '+JSON.stringify(ai));assert.ok(hand.lunges>30&&hand.tackles>60,'and a hand that lunges, lunged: '+JSON.stringify(hand));
+    assert.ok(ai.kicks>60&&ai.tackles>15&&ai.touches>60&&ai.stances>6000,'a match between two computers is a match: '+JSON.stringify(ai));assert.ok(hand.lunges>30&&hand.tackles>60,'and a hand that lunges, lunged: '+JSON.stringify(hand));assert.ok(ai.falls+hand.falls>=6,'men were brought down in them: '+ai.falls+' and '+hand.falls);
     for(const [name,r] of [['two computers',ai],['a hand at the controls',hand]]){
       assert.ok(r.slide<.07,name+': no planted foot slid more than seven centimetres in '+r.stances+' stances (the worst '+(r.slide*100).toFixed(1)+' cm)');
       assert.ok(r.owned<.7,name+': a foot is given back to the stride when the kick, the touch or the tackle that took it is over (the longest it was kept after: '+r.owned.toFixed(2)+' s)');
@@ -147,6 +148,36 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),asse
     const up=(move,qs)=>{let top=0;act(move,qs,{secs:3,each:lab=>{const w=V();for(const i of [B.handL,B.handR]){lab.bodies[0].bones[i].getWorldPosition(w);top=Math.max(top,w.y)}}});return top};
     assert.ok(up('glad','')>1.9,'glad: hands above his head');const b=makeBody({id:3}),m=createMotion(b),w=V();for(let i=0;i<120;i++)m.update({x:0,z:0,vx:0,vz:0,yaw:0,mood:-1},1/60);b.group.updateMatrixWorld(true);
     for(const i of [B.handL,B.handR]){b.bones[i].getWorldPosition(w);assert.ok(w.y>.85&&w.y<1.15&&Math.abs(w.x)>.12&&Math.abs(w.x)<.3,'sorry: a hand on a hip ('+w.x.toFixed(2)+', '+w.y.toFixed(2)+')')} }
-  console.log('play motion: one skinned body and the same man every time, a planted foot stays planted in every gait (walk, jog, sprint, turns, stops), cadence and flight as a runner has them, a bigger man strides longer, a kick meets the ball in the frame it goes (worst '+(worst*100).toFixed(1)+' cm) with either foot, a tackle and a lunge reach the ball, a keeper dives low and high and holds what he reaches, celebrations and reactions, a clock that stands still or runs back leaves every man whole'+MATCH+'; errors []');
+  // ---- the laws, as a body does them: brought down and up again, a throw-in, a wall that jumps, a referee's arm and card, an assistant's flag
+  { const stand=(o)=>Object.assign({x:0,z:0,vx:0,vz:0,yaw:0},o),hands=(b,w)=>[B.handL,B.handR].map(i=>{b.bones[i].getWorldPosition(w);return w.clone()}),fin=b=>{b.group.updateMatrixWorld(true);return finite(b)};
+    { /* brought down as he runs: he is on the grass for most of it, and on his feet where he stopped when it is over */
+      for(const side of [1,-1]){const b=makeBody({id:12}),m=createMotion(b),w=V(),dt=1/60;let x=0,v=5.5,low=9,head=9,lying=0;
+        for(let t=0;t<4;t+=dt){const f=t-1,d=f>=0&&f<1.5?{t:f,T:1.5,side}:null;if(d)v=Math.max(0,v-11*dt);x+=v*dt;m.update(stand({x,vx:v,yaw:PI/2,down:d}),dt);assert.ok(fin(b),'a fall leaves him whole at '+t.toFixed(2));
+          if(d&&f>.45&&f<.85){b.bones[B.hips].getWorldPosition(w);low=Math.min(low,w.y);b.bones[B.head].getWorldPosition(w);head=Math.min(head,w.y);if(w.y<.7)lying++}for(const i of [B.footL,B.footR]){b.bones[i].getWorldPosition(w);assert.ok(w.y>-.03,'no foot goes under the grass in a fall')}}
+        assert.ok(low<.42&&head<.62&&lying>15,'he goes down: hips '+low.toFixed(2)+', head '+head.toFixed(2));assert.ok(!m.FL.on,'and it ends');b.bones[B.hips].getWorldPosition(w);assert.ok(w.y>.85,'up again: '+w.y.toFixed(2));
+        for(const f of m.feet)assert.ok(f.down&&!f.busy&&!f.hold,'on both feet, which are the stride\'s again');b.bones[B.head].getWorldPosition(w);assert.ok(w.y>1.5) } }
+    { /* a throw-in: the ball in both hands over his head, back behind it, and gone from in front of it in the frame it is let go */
+      const b=makeBody({id:5}),m=createMotion(b),w=V(),dt=1/60;let back=9,gone=null;
+      for(let t=0;t<2.4;t+=dt){const k=t-1,st=stand({has:k<.36,over:k<.36});if(k>=0&&k<.8)st.kick={id:3,t:Math.min(k,.36),dur:.36,kind:'throwin',power:.5,yaw:0,fire:k>=.36};m.update(st,dt);assert.ok(fin(b));
+        if(k<.36&&t>.3){assert.ok(m.ballOn,'the ball is his to draw');const h=hands(b,w),far=Math.max(h[0].distanceTo(m.ball),h[1].distanceTo(m.ball));assert.ok(far<.26,'both hands are on it at '+t.toFixed(2)+': '+far.toFixed(2));assert.ok(m.ball.y>1.7,'over his head: '+m.ball.y.toFixed(2));if(k>=0)back=Math.min(back,m.ball.z);if(k>.36-dt*1.5)gone=m.ball.clone()}
+        for(const f of m.feet)if(k>0&&k<.36)assert.ok(f.down,'both feet stay on the ground') }
+      assert.ok(back<-.15,'it goes back behind his head first: '+back.toFixed(2));assert.ok(gone&&gone.z>.2&&gone.y>1.85,'and leaves his hands in front of it, high: '+(gone&&gone.z.toFixed(2)+', '+gone.y.toFixed(2)));assert.equal(m.K.id,null,'the arms are his own again') }
+    { /* a wall: hands together in front, and off the grass as the kick is struck */
+      const b=makeBody({id:8}),m=createMotion(b),w=V(),dt=1/60;let rest=0,peak=0,feet=0,h=null;
+      for(let t=0;t<2.6;t+=dt){const j=t-1.2;m.update(stand({wall:{t:j>=0&&j<.9?j:-1}}),dt);assert.ok(fin(b));b.bones[B.hips].getWorldPosition(w);if(t>.8&&t<1.2){rest=w.y;h=hands(b,w)}if(j>0)peak=Math.max(peak,w.y);b.bones[B.footL].getWorldPosition(w);if(j>0)feet=Math.max(feet,w.y)}
+      assert.ok(Math.abs(h[0].x-h[1].x)<.22&&h[0].y<1.05&&h[0].y>.75&&h[0].z>.08,'hands together in front of him: '+h.map(v=>[v.x.toFixed(2),v.y.toFixed(2),v.z.toFixed(2)]));
+      assert.ok(peak-rest>.2&&feet>.22,'the wall jumps: hips '+(peak-rest).toFixed(2)+' m, feet '+feet.toFixed(2));b.bones[B.footL].getWorldPosition(w);assert.ok(w.y<.12,'and comes down') }
+    { /* the referee and his assistants, as the match tells them: an arm for a free kick, both for advantage, a card held up; a flag up for offside */
+      const SL=['GK','DF','DF','DF','DF','MF','MF','MF','FW','FW','FW'],tm=f=>({name:'t',players:SL.map((slot,i)=>({pid:f+i,slot,name:'p'+i,number:i+1,fit:100,at:[64,64,64,64,64,64]}))}),sim=createSim({teams:[tm(100),tm(200)],human:-1,half:120,seed:5}),S=sim.S;
+      const ref={b:makeBody({id:9001,kit:'#17181c'}),st:{}},ar=[0,1].map(k=>({b:makeBody({id:9017+k,kit:'#17181c'}),st:{}}));ref.m=createMotion(ref.b);ref.cardM=makeCard();ref.b.bones[B.handR].add(ref.cardM);for(const a of ar){a.m=createMotion(a.b);a.flagM=makeFlag();a.b.bones[B.handR].add(a.flagM)}
+      const c={drawn:{x:0,y:.1,z:0},S},w=V(),tick=n=>{for(let i=0;i<n;i++){sim.step(1/60);sim.drain();ref.m.update(driveRef(S.ref,ref,c,'ref'),1/60);ref.cardM.userData.show(ref.card);ar.forEach((a,k)=>a.m.update(driveRef(S.ar[k],a,c,'ar'),1/60));assert.ok(fin(ref.b)&&fin(ar[0].b)&&fin(ar[1].b),'the officials are whole')}},top=a=>Math.max(...hands(a.b,w).map(v=>v.y));
+      tick(120);assert.ok(top(ref)<1.3,'his arms are down while nothing is given');assert.equal(ref.cardM.visible,false);const off=S.players.find(p=>p.pid===104),vic=S.players.find(p=>p.pid===204);vic.x=20;vic.y=4;off.x=19.5;off.y=4;S.ball.owner=vic;sim.foul(104,204,{card:'yel'});
+      tick(20);assert.equal(S.ref.sig,'fk');assert.ok(ref.st.sig&&ref.st.sig.kind==='point','he points the way of the free kick');tick(25);const hs=hands(ref.b,w),sh=V();ref.b.bones[ref.st.sig.arm?B.armR:B.armL].getWorldPosition(sh);const hd=hs[ref.st.sig.arm];assert.ok(Math.abs(hd.y-sh.y)<.3&&Math.hypot(hd.x-sh.x,hd.z-sh.z)>.42,'an arm out level: '+(hd.y-sh.y).toFixed(2));
+      let shown=0,high=0;for(let i=0;i<260;i++){tick(1);if(S.ref.card&&S.ref.card.up>.5){shown++;high=Math.max(high,top(ref));assert.ok(ref.cardM.visible,'the card is in his hand')}}assert.ok(shown>20&&high>1.95,'held up over his head: '+high.toFixed(2)+' for '+shown+' frames');tick(120);assert.equal(ref.cardM.visible,false,'and put away');
+      const sg={st:{}};driveRef(Object.assign({},S.ref,{card:null,sig:'adv'}),sg,c,'ref');assert.equal(sg.st.sig.kind,'adv');driveRef(Object.assign({},S.ref,{card:null,sig:'ind'}),sg,c,'ref');assert.equal(sg.st.sig.kind,'up');driveRef(Object.assign({},S.ref,{card:null,sig:null}),sg,c,'ref');assert.equal(sg.st.sig,null);
+      const a0=S.ar[0];a0.flag=2.4;a0.flagKind='off';a0.flagT=0;let fl=0;for(let i=0;i<50;i++){tick(1);fl=Math.max(fl,hands(ar[0].b,w)[1].y)}assert.ok(fl>1.95,'offside: the flag goes straight up: '+fl.toFixed(2));assert.ok(ar[0].flagM.parent===ar[0].b.bones[B.handR],'and it is in his hand');
+      /* sent off: he walks to the touchline and is gone */
+      const g={pid:7,team:0,x:5,y:-3,t:10},a={st:{},b:makeBody({id:7})};a.m=createMotion(a.b);let last=null;for(let t=10;t<34&&!a.goneDone;t+=1/60){const st=driveGone(g,a,t);a.m.update(st,1/60);assert.ok(fin(a.b));last=st}assert.ok(a.goneDone&&last.z<-37,'he leaves by the nearer touchline: '+last.z.toFixed(1)) } }
+  console.log('play motion: one skinned body and the same man every time, a planted foot stays planted in every gait (walk, jog, sprint, turns, stops), cadence and flight as a runner has them, a bigger man strides longer, a kick meets the ball in the frame it goes (worst '+(worst*100).toFixed(1)+' cm) with either foot, a tackle and a lunge reach the ball, a keeper dives low and high and holds what he reaches, celebrations and reactions, a clock that stands still or runs back leaves every man whole, the laws as a body does them (brought down and up again, a throw-in from behind the head, a wall that jumps, a referee\'s arm and card, an assistant\'s flag, a man sent off walking away)'+MATCH+'; errors []');
   }finally{fs.rmSync(dir,{recursive:true,force:true})}
 })().catch(e=>{console.error(e);process.exit(1)});

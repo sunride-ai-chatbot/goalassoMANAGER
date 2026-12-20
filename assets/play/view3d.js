@@ -12,12 +12,12 @@
 import * as T from '../demo3d/vendor/three.js';
 import {buildWorld,animateNet} from '../demo3d/world.js';
 import {makeBall} from '../demo3d/actors.js';
-import {makeBody} from './body.js';
-import {createMotion,drive} from './motion.js';
+import {makeBody,makeFlag,makeCard,BONE} from './body.js';
+import {createMotion,drive,driveRef,driveGone} from './motion.js';
 
 const PS=1.1;                                   // a man is drawn a tenth larger than life: he has to be read on a phone
 const BR=.135;                                  // and the ball a fifth larger (it used to be half as large again, which is a beach ball at a man's feet)
-const ctx={ball:null,own:null,live:false,scorer:null,goalT:0,drawn:null,cam:null,free:false};
+const ctx={ball:null,own:null,live:false,scorer:null,goalT:0,drawn:null,cam:null,free:false,fkT:-1,S:null};
 const QKEY='goalasso.play.q',stored=()=>{try{return +localStorage.getItem(QKEY)||0}catch(e){return 0}};
 export const CAM={fov:37,h:7,d:18.3,pan:.07,lead:5}; // metres up, metres back from the point it looks at, how far it looks ahead of the ball (exported so the lab page can move it)
 const clamp=(v,a,b)=>v<a?a:v>b?b:v,wrap=a=>{while(a>Math.PI)a-=Math.PI*2;while(a<-Math.PI)a+=Math.PI*2;return a};
@@ -82,7 +82,7 @@ export function createView3D(stage,teams,opts={}){
   const cut=new T.Plane(new T.Vector3(0,0,-1),36.6);
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(CAM.fov,2,.5,360),target=new T.Vector3(0,0,0),world=buildWorld(scene,renderer),ball=makeBall(scene);
   try{world.crowd.dress(teams[0].kit,teams[1].kit)}catch(e){}
-  const dressed=dressPitch(scene,world,cut),stars=starShadows(scene,24),sun=world.sun,sunOff=new T.Vector3().copy(sun.position).sub(sun.target.position),dummy=new T.Object3D();
+  const dressed=dressPitch(scene,world,cut),stars=starShadows(scene,28),sun=world.sun,sunOff=new T.Vector3().copy(sun.position).sub(sun.target.position),dummy=new T.Object3D();
   /* the one light that casts shadows follows the play, so its map is spent on the thirty metres round the ball */
   sun.shadow.mapSize.set(opts.low?1024:2048,opts.low?1024:2048);Object.assign(sun.shadow.camera,{left:-36,right:36,top:30,bottom:-30,near:1,far:170});sun.shadow.camera.updateProjectionMatrix();
   ball.ball.scale.setScalar(BR/.145);ball.shadow.scale.setScalar(BR/.145);ball.shadow.material.opacity=.3;
@@ -94,7 +94,7 @@ export function createView3D(stage,teams,opts={}){
   const ring=new T.Mesh(new T.RingGeometry(.66,.9,32),new T.MeshBasicMaterial({color:0x00ff9d,transparent:true,opacity:.95,depthWrite:false}));ring.rotation.x=-Math.PI/2;ring.position.y=.045;ring.renderOrder=3;ring.visible=false;scene.add(ring);
   /* and where his pass would go: a fainter ring under the team-mate the stick points at */
   const hint=new T.Mesh(new T.RingGeometry(.54,.68,24),new T.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.55,depthWrite:false}));hint.rotation.x=-Math.PI/2;hint.position.y=.045;hint.renderOrder=3;hint.visible=false;scene.add(hint);
-  const actors=new Map(),drawn=new T.Vector3(0,BR,0),boff=new T.Vector3(),rollAxis=new T.Vector3(1,0,0),rollQ=new T.Quaternion(),a0={from:null};let ballSrc=null,simT=null,ballSpeed=0,ballOwned=false,W=0,H=0,disposed=false,first=true,lastS=null,time=0,last=0,frames=0,winMs=0,slow=0,warm=0,fast=0,triedUp=false,noUp=false,level=clamp(opts.level!=null&&opts.fixed?opts.level|0:stored(),0,3),netT=-1,netI=0,netZ=0,spin=0,lead=0,goalT=0,back=0;const camP=new T.Vector3(0,-1,0),camL=new T.Vector3();
+  const actors=new Map(),drawn=new T.Vector3(0,BR,0),boff=new T.Vector3(),rollAxis=new T.Vector3(1,0,0),rollQ=new T.Quaternion(),a0={from:null};let ballSrc=null,simT=null,ballSpeed=0,ballOwned=false,W=0,H=0,disposed=false,first=true,lastS=null,time=0,last=0,frames=0,winMs=0,slow=0,warm=0,fast=0,triedUp=false,noUp=false,level=clamp(opts.level!=null&&opts.fixed?opts.level|0:stored(),0,3),netT=-1,netI=0,netZ=0,spin=0,lead=0,goalT=0,back=0,penOn=false;const camP=new T.Vector3(0,-1,0),camL=new T.Vector3();
   /* how sharp the picture is. It begins at twice the screen's own points with shadows, which is what makes it look drawn and not
      enlarged, and steps down by itself within a couple of seconds when the phone cannot keep twenty-six frames a second (it
      used to begin at 1.15 without shadows on every phone, whatever the phone could do). */
@@ -103,19 +103,30 @@ export function createView3D(stage,teams,opts={}){
   function resize(){if(disposed)return;W=stage.clientWidth||800;H=stage.clientHeight||400;renderer.setSize(W,H,false);cv.style.width=W+'px';cv.style.height=H+'px';camera.aspect=W/H;camera.updateProjectionMatrix()}
   /* a man: his body (body.js) and the motion that moves it (motion.js). What he looks like is dealt from his id, so he is the
      same man in every match; his skin is the tone measured from his photograph where the game has one (teams[..].looks) */
-  function actorOf(p){const key=p.team+':'+p.pid;let a=actors.get(key);if(!a){const t=teams[p.team],look=(t.looks&&t.looks[p.pid])||{};
+  function actorOf(p){const key=p.team+':'+p.pid;let a=actors.get(key);if(a&&a.gk!==!!p.gk){scene.remove(a.group);try{a.body.dispose()}catch(e){}actors.delete(key);a=null}   /* (a man who has taken the gloves of a keeper who was sent off is dressed as one) */
+    if(!a){const t=teams[p.team],look=(t.looks&&t.looks[p.pid])||{};
       /* no two men are one height, and a keeper is a tall one */
       const h=((Math.imul((p.pid|0)+17,2654435761)>>>0)%1000)/1000,size=PS*(.962+h*.085)*(p.gk?1.03:1);
       const body=makeBody({id:p.pid,keeper:p.gk,kit:p.gk?(t.gkKit||'#f2c230'):t.kit,trim:p.gk?'#1b2430':(t.trim||'#ffffff'),shorts:p.gk?'#1b2430':t.shorts,socks:p.gk?(t.gkKit||'#f2c230'):t.socks,number:p.number,skin:look.skin,hair:look.hair,cut:look.cut});
       body.group.scale.setScalar(size);body.mesh.material.onBeforeCompile=RIM;body.mesh.material.customProgramCacheKey=()=>'play-rim-2';scene.add(body.group);
-      a={body,group:body.group,size,m:createMotion(body,{scale:size,ballR:BR}),st:{look:{x:0,y:0,z:0}},kick:null,ks:{},had:false,from:null};actors.set(key,a)}return a}
+      a={body,group:body.group,size,gk:!!p.gk,m:createMotion(body,{scale:size,ballR:BR}),st:{look:{x:0,y:0,z:0}},kick:null,ks:{},had:false,from:null};actors.set(key,a)}return a}
+  /* the referee and his assistants: bodies like the players', in a kit neither side wears, with a card and two flags */
+  const rgb=h=>{const c=new T.Color(h);return [c.r,c.g,c.b]},REFKIT=(()=>{const used=[];for(const t of teams)for(const k of [t.kit,t.gkKit||'#f2c230'])if(k)used.push(rgb(k));let best=null,bd=-1;   /* black, as referees wear, unless somebody on the pitch is in something near it */
+    for(const k of ['#17181c','#f2d22e','#35b6e8','#e0392f']){const c=rgb(k),d=Math.min(...used.map(u=>Math.hypot(u[0]-c[0],u[1]-c[1],u[2]-c[2])));if(d>.3)return k;if(d>bd){bd=d;best=k}}return best})();
+  function official(key,kind){let a=actors.get(key);if(!a){const dark=REFKIT==='#17181c',body=makeBody({id:kind==='ref'?9001:key==='ar0'?9017:9033,kit:REFKIT,trim:dark?'#f2d22e':'#17181c',shorts:'#17181c',socks:'#17181c'});
+      body.group.scale.setScalar(PS);body.mesh.material.onBeforeCompile=RIM;body.mesh.material.customProgramCacheKey=()=>'play-rim-2';scene.add(body.group);
+      a={body,group:body.group,size:PS,m:createMotion(body,{scale:PS,ballR:BR}),st:{},official:true};if(kind==='ref'){a.cardM=makeCard();body.bones[BONE.handR].add(a.cardM)}else{a.flagM=makeFlag();body.bones[BONE.handR].add(a.flagM)}actors.set(key,a)}return a}
   /* the men and the ball, moved by the match's own clock (so a held match holds them and a slowed one slows them) */
   function pose(S){const b=S.ball,keep=new Set(),dt=simT==null||S.t<simT?0:Math.min(.1,S.t-simT);let n=0;if(simT!=null&&dt<=0&&S===lastS)return;simT=S.t;
     lastS=S;const own=b.owner,live=S.phase==='play',scorer=S.phase==='goal'?S.players.find(p=>p.celeb>0):null;
-    ctx.ball=b;ctx.own=own;ctx.live=live;ctx.scorer=scorer;ctx.goalT=goalT;ctx.drawn=drawn;ctx.cam=camP;ctx.free=!ballOwned;
+    ctx.ball=b;ctx.own=own;ctx.live=live;ctx.scorer=scorer;ctx.goalT=goalT;ctx.drawn=drawn;ctx.cam=camP;ctx.free=!ballOwned;ctx.S=S;ctx.fkT=S.fkAt!=null&&S.t-S.fkAt<1?S.t-S.fkAt:-1;
     for(const p of S.players){const a=actorOf(p),st=drive(p,a,ctx);keep.add(p.team+':'+p.pid);
       a.m.update(st,dt);
       if(n<24){dummy.position.set(p.x,.03,p.y);dummy.updateMatrix();stars.setMatrixAt(n++,dummy.matrix)}}
+    if(S.ref){const a=official('ref','ref');a.m.update(driveRef(S.ref,a,ctx,'ref'),dt);a.cardM.userData.show(a.card);keep.add('ref');if(n<28){dummy.position.set(S.ref.x,.03,S.ref.y);dummy.updateMatrix();stars.setMatrixAt(n++,dummy.matrix)}
+      for(let k=0;k<2;k++){const r=S.ar[k],q=official('ar'+k,'ar');q.m.update(driveRef(r,q,ctx,'ar'),dt);keep.add('ar'+k);if(n<28){dummy.position.set(r.x,.03,r.y);dummy.updateMatrix();stars.setMatrixAt(n++,dummy.matrix)}}}
+    /* a man who was sent off walks to the touchline before he is gone from the picture */
+    if(S.gone)for(const g of S.gone){const key=g.team+':'+g.pid,a=actors.get(key);if(!a||a.goneDone||S.t-g.t>26)continue;a.m.update(driveGone(g,a,S.t),dt);if(!a.goneDone)keep.add(key)}
     stars.count=n;stars.instanceMatrix.needsUpdate=true;
     for(const [key,a] of actors)if(!keep.has(key)){scene.remove(a.group);try{a.body.dispose()}catch(e){}actors.delete(key)}
     /* The ball. While a man has it the picture's ball is his (the motion keeps it in step with his feet: touched ahead and caught
@@ -132,7 +143,7 @@ export function createView3D(stage,teams,opts={}){
   function draw(S,now){if(disposed)return;if(!W)quality();const dt=last?Math.max(0,Math.min(.1,(now-last)/1000)):0;last=now;time+=dt;const b=S.ball;pose(S);const bs=ballSpeed,bx=drawn.x,by=drawn.y,bz=drawn.z;
     glow.position.copy(drawn);hist.unshift([bx,by,bz]);if(hist.length>TRAIL*2)hist.length=TRAIL*2;const hot=b.owner?0:clamp((bs-11)/13,0,1);
     for(let i=0;i<TRAIL;i++){const h=hist[(i+1)*2-1],s=trail[i];if(!h||hot<=0){s.material.opacity=0;continue}s.position.set(h[0],h[1],h[2]);s.material.opacity=hot*.34*(1-i/TRAIL);const k=.5*(1-i/TRAIL*.5);s.scale.set(k,k,1)}
-    const c=S.ctrl>=0?S.players[S.ctrl]:null;ring.visible=!!c;if(c){ring.position.x=c.x;ring.position.z=c.y;const k=1+Math.sin(time*6)*.06;ring.scale.set(k,k,1)}
+    const c=S.ctrl>=0&&!(S.pen&&!S.pen.taken)?S.players[S.ctrl]:null;ring.visible=!!c;if(c){ring.position.x=c.x;ring.position.z=c.y;const k=1+Math.sin(time*6)*.06;ring.scale.set(k,k,1)}
     const h=opts.hint&&opts.hint();hint.visible=!!h;if(h){hint.position.x=h.x;hint.position.z=h.y}
     if(netT>=0){netT+=dt;if(netT>3)netT=-1}for(let i=0;i<2;i++)animateNet(world.goals[i],i===netI?netT:-1,netZ);
     if(world.crowd){world.crowd.time=time;world.crowd.decay(dt)}
@@ -145,7 +156,13 @@ export function createView3D(stage,teams,opts={}){
     /* A goal is the one moment nobody has to steer, so the camera leaves the gantry: it comes down to the scorer's height on
        the pitch side of him and looks past him at the end he scored at, with that stand going up behind him. Turned a little
        toward the far side, because the stand on the camera's own side is not drawn. */
-    const sc=S.phase==='goal'?S.players.find(p=>p.celeb>0):null;if(sc){goalT+=dt;const e=sc.x>=0?1:-1,sw=Math.sin(goalT*.7)*1.6;px=sc.x-e*(6.2-goalT*.35);py=1.7;pz=Math.min(32,sc.y+3.6+sw);lx=sc.x+e*2.2;ly=1.45;lz=sc.y-1.9;ck=Math.min(1,dt*4.5)}else{if(goalT>0){goalT=0;back=.9}ck=back>0?Math.min(1,dt*5):1;back=Math.max(0,back-dt)}
+    const sc=S.phase==='goal'?S.players.find(p=>p.celeb>0):null,D=S.dead,pn=S.pen&&(!S.pen.taken||S.t-S.pen.kt<1.4)?S.pen:null,pd=!pn&&D&&D.type==='pen'&&D.done&&D.t>1?D:null;
+    if(sc){goalT+=dt;const e=sc.x>=0?1:-1,sw=Math.sin(goalT*.7)*1.6;px=sc.x-e*(6.2-goalT*.35);py=1.7;pz=Math.min(32,sc.y+3.6+sw);lx=sc.x+e*2.2;ly=1.45;lz=sc.y-1.9;ck=Math.min(1,dt*4.5)}
+    /* A penalty is seen from behind the ball: the goal is what has to be seen, and it is what the stick points at. The camera
+       stands a little to the side the taker does not, so that he is beside the picture and not in front of it. */
+    else if(pn||pd){const team=pn?pn.team:pd.team,e=team===0?1:-1,tk=pn?pn.taker:pd.taker,sd=tk&&tk.y>0?-1:1;px=e*41.5-e*8.4;py=2.45;pz=sd*1.7;lx=e*52.5;ly=1.2;lz=sd*.2;ck=Math.min(1,dt*3);penOn=true}
+    else{if(goalT>0||penOn){goalT=0;penOn=false;back=.9}ck=back>0?Math.min(1,dt*5):1;back=Math.max(0,back-dt)}
+    api.pen=penOn&&!sc;
     if(camP.y<0){camP.set(px,py,pz);camL.set(lx,ly,lz)}else{camP.x+=(px-camP.x)*ck;camP.y+=(py-camP.y)*ck;camP.z+=(pz-camP.z)*ck;camL.x+=(lx-camL.x)*ck;camL.y+=(ly-camL.y)*ck;camL.z+=(lz-camL.z)*ck}
     camera.position.copy(camP);camera.lookAt(camL);
     if(renderer.shadowMap.enabled){sun.target.position.set(Math.round(target.x*2)/2,0,Math.round((target.z-5)*2)/2);sun.position.copy(sun.target.position).add(sunOff);sun.target.updateMatrixWorld()}
@@ -157,7 +174,9 @@ export function createView3D(stage,teams,opts={}){
       else{slow=0;if(fps>=55&&level>0&&!noUp){if(++fast>=12){fast=0;triedUp=true;setLevel(level-1)}}else fast=0}}}
   /* the level a phone settled on is where its next match begins; twelve seconds with frames to spare and it tries the one above, once */
   function setLevel(l){level=l;api.level=l;try{localStorage.setItem(QKEY,String(l))}catch(e){}warm=1.5;quality()}
-  const api={kind:'3d',fps:null,level,draw,pose,actors,resize:()=>{quality()},
+  const api={kind:'3d',fps:null,level,pen:false,draw,pose,actors,resize:()=>{quality()},
+    /* where a point of the pitch (x along, y across, z up) is on the screen */
+    point(x,y,z){v.set(x,z||0,y).project(camera);return v.z>1?null:[(v.x*.5+.5)*W,(-v.y*.5+.5)*H]},
     goal(team,y){netI=team===0?1:0;netT=0;netZ=y||0;if(world.crowd)world.crowd.cheer=1},
     /* where a label for him goes on the screen: over his head, or (low) on the grass just under his feet */
     screen(p,low){v.set(p.x,low?0:2.15*PS,p.y).project(camera);return v.z>1?null:[(v.x*.5+.5)*W,(-v.y*.5+.5)*H+(low?11:0)]},

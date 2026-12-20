@@ -58,7 +58,7 @@ function build(keeper){const P=[],Z=[],SI=[],SW=[],I=[];
   /* ---- the head: latitude rings on an ellipsoid, narrowed to a jaw, with the nose as the one feature that is geometry */
   { const cy=HEAD_Y,cz=HEAD_Z,rx=.084,ry=.122,rz=.106,NH=18,LAT=12;let pr=-1;
     for(let i=0;i<=LAT;i++){const ph=-Math.PI/2+Math.PI*i/LAT,cp=Math.cos(ph),sp=Math.sin(ph);if(i===0){pr=vert(0,cy-ry*.93,cz+.014,SK,[[H.head,1]]);continue}
-      if(i===LAT){const c=vert(0,cy+ry,cz-.006,ZONE.hair,[[H.head,1]]);fan(c,pr,NH);break}
+      if(i===LAT){const c=vert(0,cy+ry,cz-.006,ZONE.hair,[[H.head,1]]);fan(c,pr,NH,true);break}   /* (the crown faced inward: a hole in the top of every head, which nobody saw until a man lay on the grass) */
       const s=P.length/3;for(let k=0;k<NH;k++){const a=k/NH*Math.PI*2,c=Math.cos(a),sn=Math.sin(a);let x=rx*cp*c,y=cy+ry*sp,z=cz+rz*cp*sn;
         if(sp<-.15){const t=Math.min(1,(-sp-.15)/.85);x*=1-.22*t;z=cz+(z-cz)*(1-.20*t)+.016*t;y+=.012*t}              // jaw and chin
         if(sn>.2&&sp>-.55&&sp<.45)z-=.007*(1-Math.abs(sp));                                                          // the face is flatter than a ball
@@ -69,7 +69,7 @@ function build(keeper){const P=[],Z=[],SI=[],SW=[],I=[];
            (zone hair) and pushed out by the style when a man is made, so one head serves every cut */
         const line=sn>0?.34+.20*sn:.04-.34*Math.min(1,-sn*1.4)*(Math.abs(c)<.85?1:.4),hair=sp>line;let zone=hair?ZONE.hair:SK;
         vert(x,y,z,zone,[[H.head,1]])}
-      if(i===1)fan(pr,s,NH,true);else band(pr,s,NH);pr=s}
+      if(i===1)fan(pr,s,NH);else band(pr,s,NH);pr=s}
     /* the face: small closed shapes set into the head */
     const ell=(x0,y0,z0,ax,ay,az,zone,nu,nv)=>{const top=vert(x0,y0+ay,z0,zone,[[H.head,1]]);let pv=-1;for(let j=1;j<nv;j++){const ph=Math.PI*j/nv,r0=P.length/3;for(let k=0;k<nu;k++){const a=k/nu*Math.PI*2;vert(x0+ax*Math.sin(ph)*Math.cos(a),y0+ay*Math.cos(ph),z0+az*Math.sin(ph)*Math.sin(a),zone,[[H.head,1]])}if(pv<0)fan(top,r0,nu,true);else band(pv,r0,nu,true);pv=r0}const bot=vert(x0,y0-ay,z0,zone,[[H.head,1]]);fan(bot,pv,nu)};
     for(const sd of [1,-1]){ell(sd*.031,cy+.010,cz+.0885,.0135,.0065,.008,ZONE.eye,8,4);ell(sd*.032,cy+.030,cz+.0895,.0195,.0042,.008,ZONE.brow,6,3);ell(sd*.0845,cy-.004,cz-.008,.009,.024,.014,SK,6,4)}
@@ -139,3 +139,13 @@ export function makeBody(opts={}){const keeper=!!opts.keeper,base=BASE[keeper?'k
   if(opts.number!=null&&typeof document!=='undefined'){const cv=document.createElement('canvas');cv.width=cv.height=128;const x=cv.getContext('2d');x.clearRect(0,0,128,128);x.fillStyle=opts.numberColor||(body.kitLum>.42?'#14263d':'#fff6e2');x.font='900 96px Arial, sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText(String(opts.number),64,70);
     const tx=new T.CanvasTexture(cv);tx.colorSpace=T.SRGBColorSpace;const pl=new T.Mesh(new T.PlaneGeometry(.2,.2),new T.MeshBasicMaterial({map:tx,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-3}));pl.position.set(0,1.355-JOINT[BONE.chest][1],-.128);pl.rotation.y=Math.PI;bones[BONE.chest].add(pl);body.numberMesh=pl}
   return body}
+
+/* What a referee and his assistants carry: hung on a hand bone (body.bones[BONE.handR]), where a limb points along its own -y.
+   The flag is a stick and a cloth of two colours; the card is a card, and is shown only while it is shown. */
+export function makeFlag(){const g=new T.Group(),st=new T.Mesh(new T.CylinderGeometry(.011,.011,.6,6),new T.MeshStandardMaterial({color:0x26282c,roughness:.6}));st.position.y=-.33;g.add(st);
+  let map=null;if(typeof document!=='undefined'){const cv=document.createElement('canvas');cv.width=cv.height=2;const x=cv.getContext('2d');x.fillStyle='#ffd21e';x.fillRect(0,0,2,2);x.fillStyle='#e8322c';x.fillRect(0,0,1,1);x.fillRect(1,1,1,1);map=new T.CanvasTexture(cv);map.magFilter=T.NearestFilter;map.colorSpace=T.SRGBColorSpace}
+  const cl=new T.Mesh(new T.PlaneGeometry(.36,.28),new T.MeshStandardMaterial({color:map?0xffffff:0xffd21e,map,side:T.DoubleSide,roughness:.8,emissive:0x664400,emissiveIntensity:.35}));cl.position.set(0,-.48,.19);cl.rotation.y=Math.PI/2;g.add(cl);
+  g.userData.dispose=()=>{st.geometry.dispose();st.material.dispose();cl.geometry.dispose();cl.material.dispose();map&&map.dispose()};return g}
+export function makeCard(){const m=new T.Mesh(new T.BoxGeometry(.085,.115,.005),new T.MeshBasicMaterial({color:0xffd21e,fog:false}));m.position.set(0,-.15,.025);m.visible=false;
+  m.userData.show=k=>{m.visible=!!k;if(k)m.material.color.set(k==='red'?0xe5252a:0xffd21e)};m.userData.dispose=()=>{m.geometry.dispose();m.material.dispose()};return m}
+

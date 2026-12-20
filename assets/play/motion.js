@@ -212,10 +212,10 @@ export function createMotion(body,opts={}){const bn=body.bones,idh=hash(body.id|
      pushed ahead with a touch, rolls, and he arrives at it with the same foot a stride or two later. So the picture has its own
      ball while he owns it (m.ball, with m.ballOn), in step with his feet; the view draws that one and goes back to the
      simulation's the moment the ball is free. The two are never more than a stride apart. */
-  const BL={on:false,x:0,y:BALL_R,z:.36,q:1,T:.6,A:0,from:null,ft:0,fT:.16,hold:0,l:new V3()};
-  function ballLayer(s,dt){if(!s.has){BL.on=false;m.ballOn=false;BL.hold=0;BL.from=null;return}   /* (the ball he was receiving is gone with the rest: left set, a first touch that was cut short went on for ever, with his other foot held where it stood while he walked away from it) */
+  const BL={on:false,x:0,y:BALL_R,z:.36,q:1,T:.6,A:0,from:null,ft:0,fT:.16,hold:0,over:0,l:new V3()},OVER=new V3(0,1.84+BALL_R+.05,-.03);   // (OVER: where a ball is held for a throw-in, in his frame)
+  function ballLayer(s,dt){if(!s.has){BL.on=false;m.ballOn=false;BL.hold=0;BL.over=0;BL.from=null;return}   /* (the ball he was receiving is gone with the rest: left set, a first touch that was cut short went on for ever, with his other foot held where it stood while he walked away from it) */
     const sp=m.speed,sg=m.kickSide?-1:1,f=m.feet[m.kickSide],k=dt>0?dt:1;
-    if(!BL.on){BL.on=true;BL.q=1;BL.A=0;BL.x=sg*.085;BL.z=.36;BL.hold=s.hold?1:0;/* where it came to him from, if it came from near: a ball won off another man's feet was never on its way to him, and the last place it had been free can be the other end of the pitch */
+    if(!BL.on){BL.on=true;BL.q=1;BL.A=0;BL.x=sg*.085;BL.z=.36;BL.hold=s.hold?1:0;BL.over=s.over?1:0;/* where it came to him from, if it came from near: a ball won off another man's feet was never on its way to him, and the last place it had been free can be the other end of the pitch */
       if(s.from){toLocal(v1,s.from.x,s.from.y,s.from.z);if(hyp(v1.x,v1.z)<1.8){BL.from=v1.clone();BL.ft=0;BL.fT=s.hold?.26:.16}else BL.from=null}else BL.from=null}
     BL.hold=damp(BL.hold,s.hold?1:0,14,k);
     const z0=.33+.022*Math.min(sp,8);
@@ -224,6 +224,7 @@ export function createMotion(body,opts={}){const bn=body.bones,idh=hash(body.id|
     BL.l.set(BL.x,BL.y,BL.z);
     if(BL.hold>.001){ /* in a keeper's hands: in front of his chest, wherever his chest is */
       spineFK();v2.set(0,-.09,.27).applyQuaternion(chestQ).add(chestP);BL.l.lerp(v2,smooth(BL.hold))}
+    BL.over=damp(BL.over,s.over?1:0,12,k);if(BL.over>.001)BL.l.lerp(OVER,smooth(BL.over));   /* a throw-in: in both hands, over his head */
     if(BL.from){BL.ft+=dt;const w=smooth(BL.ft/BL.fT);BL.l.lerpVectors(BL.from,BL.l,w);if(w>=1)BL.from=null}
     toWorld(m.ball,BL.l);m.ballOn=true}
   /* where the chest is with the frame as it stands (the bones are only solved at the end) */
@@ -238,7 +239,7 @@ export function createMotion(body,opts={}){const bn=body.bones,idh=hash(body.id|
      stays planted and the other swings, as a man in stride has no time to choose. */
   const K={id:null,i:1,t:0,D:.12,Tf:.18,pl:new V3(),plYaw:0,step:false,pb:0,rb:.6,pf:1,rf:.8,pcf:0,kind:'pass',pw:.5,th:0,p0:new V3(),pitch0:0,yaw0:0,b0:new V3(),cb:new V3(),c:new V3(),bk:new V3(),low:new V3(),f:new V3(),mid:new V3(),dl:new V3(),last:new V3(),lastPitch:0,lastYaw:0,pc:0,yc:0,rel:false,off:false};
   function kickStart(s,k){const sp=m.speed,th=wrap((k.yaw==null?m.yaw:k.yaw)-m.yaw),kind=k.kind||'pass',L=m.feet[0],Rr=m.feet[1];let i;
-    if(kind==='throw'){Object.assign(K,{id:k.id,i:m.kickSide,t:0,D:Math.max(.02,k.dur||.02),kind,pw:.5,th,rel:false,off:false,step:false});K.dl.set(Math.sin(th),0,Math.cos(th));if(BL.on)K.b0.copy(BL.l);else K.b0.set(0,1.05,.28);return}
+    if(kind==='throw'||kind==='throwin'){Object.assign(K,{id:k.id,i:m.kickSide,t:0,D:Math.max(.02,k.dur||.02),kind,pw:clamp(k.power==null?.5:k.power,0,1),th,rel:false,off:false,step:false});K.dl.set(Math.sin(th),0,Math.cos(th));if(BL.on)K.b0.copy(BL.l);else K.b0.set(0,1.05,.28);return}
     /* which foot: the one he is not about to stand on. A foot in the air comes down beside the ball and the other swings */
     if(L.down!==Rr.down)i=L.down?0:1;else if(!L.down)i=L.u>Rr.u?1:0;else if(sp>1)i=L.pz<Rr.pz?0:1;else i=kind==='pass'&&Math.abs(th)>.7&&Math.abs(th)<2.5?(th>0?1:0):m.kickSide;
     const f=m.feet[i],o=m.feet[1-i],sg=i?-1:1,pw=clamp(k.power==null?.5:k.power,0,1),D=Math.max(.02,k.dur||.02),amp=.45+.55*sat(D/.15),same=th*sg>.6;
@@ -262,7 +263,7 @@ export function createMotion(body,opts={}){const bn=body.bones,idh=hash(body.id|
     o.hold=true;if(K.step)kickPlant(o,D)}
   /* where the standing foot is to come down: beside where the ball will be when it is struck */
   function kickPlant(o,left){const c=Math.cos(m.yaw),sn=Math.sin(m.yaw),px=m.x+m.vx*left,pz=m.z+m.vz*left;o.tgt.x=px+K.pl.x*c+K.pl.z*sn;o.tgt.z=pz-K.pl.x*sn+K.pl.z*c}
-  function kickLayer(s,dt){const k=s.kick;if(k&&k.id!==K.id&&k.id!==K.was&&(!k.fire||k.t<k.dur+.04))kickStart(s,k);if(K.id==null)return;if(K.kind==='throw'){throwLayer(s,dt,k);return}
+  function kickLayer(s,dt){const k=s.kick;if(k&&k.id!==K.id&&k.id!==K.was&&(!k.fire||k.t<k.dur+.04))kickStart(s,k);if(K.id==null)return;if(K.kind==='throw'){throwLayer(s,dt,k);return}if(K.kind==='throwin'){throwInLayer(s,dt,k);return}
     const live=k&&k.id===K.id,i=K.i,sg=i?-1:1,F=R.foot[i],f=m.feet[i],o=m.feet[1-i],D=K.D,Tf=K.Tf;
     if(K.t<D&&!K.off){if(!live){K.off=true;K.t=D+Tf}else K.t=k.fire?D:Math.min(k.t,D-1e-4)}else K.t+=dt;   /* the frame the ball goes is the frame the foot is at it; called off (he lost the ball in his backswing), the leg comes down */
     const t=K.t,u=sat(t/D),amp=(.5+.5*K.pw)*(K.kind==='pass'?.6:1);
@@ -302,7 +303,7 @@ export function createMotion(body,opts={}){const bn=body.bones,idh=hash(body.id|
      of arriving at a man who has not moved a toe. Only when he is not in full stride: at a run he takes it as he goes */
   const TC={on:false,i:0,p0:new V3(),d:new V3()};
   function touchLayer(s,dt){const fr=BL.from;
-    if(fr&&!s.hold&&K.id==null&&!TK.on&&!DV.on&&fr.y<.4&&m.speed<4.2&&(TC.on||!FT[fr.x>=0?0:1].on)){
+    if(fr&&!s.hold&&!s.over&&K.id==null&&!TK.on&&!DV.on&&!FL.on&&fr.y<.4&&m.speed<4.2&&(TC.on||!FT[fr.x>=0?0:1].on)){
       if(!TC.on){TC.on=true;TC.i=fr.x>=0?0:1;TC.p0.copy(R.foot[TC.i].p);TC.d.set(BL.x-fr.x,0,BL.z-fr.z);if(TC.d.lengthSq()<1e-4)TC.d.set(0,0,-1);TC.d.normalize()}
       m.feet[1-TC.i].hold=m.speed<1.3;                                       // the other foot stays where it is only if he is standing
       const i=TC.i,sg=i?-1:1,w=smooth(BL.ft/BL.fT),e=Math.pow(Math.sin(PI*w),.7);v2.copy(BL.l).addScaledVector(TC.d,.15);v2.y=.105;v3.lerpVectors(TC.p0,v2,e);take(i,v3,-.06*e,sg*.75*e);return}
@@ -314,7 +315,7 @@ export function createMotion(body,opts={}){const bn=body.bones,idh=hash(body.id|
   /* ---- a tackle: a foot goes to the ball. A poke from where he stands, or (the coach's button) a lunge that takes him down to it */
   const TK={on:false,i:0,t:0,kt:9,lunge:false,p0:new V3(),q0:new V3(),to:new V3(),yaw:0,d:0};
   function tackleLayer(s,dt){const k=s.tackle,again=TK.on&&k&&k.t<TK.kt-.05;TK.kt=k?k.t:9;   /* (a second tackle on the heels of the first begins where the first left him: it used to go through the first one's motions again, toward where the ball had been) */
-    if(k&&(!TK.on||again)&&k.t<.1&&K.id==null&&!DV.on){const b=s.ball;TK.on=true;TK.lunge=!!k.lunge;
+    if(k&&(!TK.on||again)&&k.t<.1&&K.id==null&&!DV.on&&!FL.on){const b=s.ball;TK.on=true;TK.lunge=!!k.lunge;
       if(b)toLocal(v1,b.x,b.y,b.z);else v1.set(0,0,.7);v1.y=0;const d=hyp(v1.x,v1.z)||1,reach=TK.lunge?1.25:.8,dd=Math.min(d,reach);TK.yaw=Math.atan2(v1.x,v1.z);
       TK.i=Math.abs(v1.x)>.12?(v1.x>0?0:1):(m.feet[0].pz>=m.feet[1].pz?0:1);TK.to.set(v1.x/d*(dd-.13),TK.lunge?.07:.10,v1.z/d*(dd-.13));TK.p0.copy(R.foot[TK.i].p);TK.q0.copy(R.foot[1-TK.i].p);TK.d=dd}
     if(!TK.on)return;const t=k?k.t:.45,i=TK.i,sg=i?-1:1,L=TK.lunge,T=L?.45:.32,up=L?.15:.12;
@@ -356,7 +357,8 @@ export function createMotion(body,opts={}){const bn=body.bones,idh=hash(body.id|
     if(DV.up>=upT){DV.on=false;R.fit=true;for(let i=0;i<2;i++){const f=m.feet[i];f.hold=false;FT[i].on=false;f.busy=false;f.down=false;f.lx=f.x;f.lz=f.z;f.lyaw=f.yaw;f.t=0;f.T=i?.2:.13;f.skip=true}}}
 
   /* both hands on the ball he holds */
-  function holdLayer(s){if(BL.hold>.01&&s.has&&K.id==null){const w=smooth(BL.hold);for(let i=0;i<2;i++){const sd=i?-1:1;hand(i,BL.l.x+sd*(BALL_R+.015),BL.l.y-.02,BL.l.z-.03,w,sd*.7,-1,-.25)}}}
+  function holdLayer(s){if(BL.over>.01&&s.has&&K.id==null){const w=smooth(BL.over);for(let i=0;i<2;i++){const sd=i?-1:1;hand(i,BL.l.x+sd*(BALL_R+.01),BL.l.y-.035,BL.l.z-.01,w,sd*.85,-.25,.55)}return}
+    if(BL.hold>.01&&s.has&&K.id==null){const w=smooth(BL.hold);for(let i=0;i<2;i++){const sd=i?-1:1;hand(i,BL.l.x+sd*(BALL_R+.015),BL.l.y-.02,BL.l.z-.03,w,sd*.7,-1,-.25)}}}
 
   /* ---- a goal: the man who scored, the men who are glad of it, the men who are not */
   function moodLayer(s,dt){const t=s.celebrate;
@@ -383,16 +385,61 @@ export function createMotion(body,opts={}){const bn=body.bones,idh=hash(body.id|
     hand(i,v2.x,v2.y,v2.z,env,sg*.5,-.6,-.6);armTo(1-i,.75,-.35,.5,env);
     if(t<D&&s.has){BL.l.set(v2.x-sg*.02,Math.max(BALL_R,v2.y-BALL_R*.6),v2.z+.03);BL.x=BL.l.x;BL.z=BL.l.z;toWorld(m.ball,BL.l);m.ballOn=true}}
 
+  /* ---- a throw-in: both hands, from behind the head and over it, both feet on the ground. The ball leaves his hands in the
+     frame the simulation lets it go, like a kick leaves a foot */
+  function throwInLayer(s,dt,k){const live=k&&k.id===K.id,D=K.D,dl=K.dl;
+    if(K.t<D&&!K.off){if(!live){K.off=true;K.t=D+.3}else K.t=k.fire?D:Math.min(k.t,D-1e-4)}else K.t+=dt;
+    const t=K.t,u=sat(t/D),env=t<D?1:1-smooth((t-D)/.34);if(t>D+.36){K.was=K.id;K.id=null;return}
+    const back=t<D?Math.sin(PI*sat(u/.62)*.5)*(u<.62?1:1-smooth((u-.62)/.38)):0,thr=t<D?smooth((u-.58)/.42):1,fol=t<D?0:smooth((t-D)/.2);
+    for(const f of m.feet)f.hold=t<D+.1;
+    R.sx+=(-.30*back+.30*thr*env+.12*fol*env);R.hx+=(-.10*back+.10*thr*env);R.hp.z+=(-.05*back+.07*thr*env);R.nx+=.12*back;R.fit=true;
+    /* the ball's path in his frame: back behind his head, over it, and away in front at the height he lets it go */
+    const by=OVER.y-.10*back+.02*thr,bz=OVER.z-.24*back+(.30+.10*K.pw)*thr;v2.set(dl.x*bz*.25,by,bz);
+    if(t>=D){v2.set(dl.x*.2,lerp(OVER.y,1.42,fol),lerp(.42,.70,fol))}
+    for(let i=0;i<2;i++){const sd=i?-1:1;hand(i,v2.x+sd*(BALL_R+.01)*(1+.6*fol),v2.y-.035,v2.z-.01,env,sd*.85,-.25,.55)}
+    if(t<D&&s.has){BL.l.copy(v2);BL.x=BL.l.x;BL.z=BL.l.z;toWorld(m.ball,BL.l);m.ballOn=true}}
+
+  /* ---- brought down: he goes over onto his side, lies a moment and gets up. (The simulation keeps him out of the play for as
+     long; where his feet were when it began is where he pushes up from.) */
+  const FL={on:false,t:0,sd:1,up:0,T:1.5};
+  function fallLayer(s,dt){const d=s.down;
+    if(d&&!FL.on&&!DV.on&&d.t<.3){FL.on=true;FL.t=d.t;FL.up=0;FL.T=d.T||1.5;FL.sd=d.side||((idh>>3)&1?1:-1);K.id=null;TK.on=false;TC.on=false;FT[0].on=FT[1].on=false;for(const f of m.feet){f.hold=true;f.busy=false}}
+    if(!FL.on)return;FL.t+=dt;const t=FL.t,sd=FL.sd,upT=.62;if(!d||t>FL.T-upT)FL.up+=dt;
+    const g=FL.up>0?1-smooth(FL.up/upT):1,launch=smooth(t/.24),land=smooth((t-.13)/.27),rho=lerp(.5,1.36,land)*launch*g,hy=lerp(DIM.hipY-.14,.25,land),w=launch*g;
+    R.hz=lerp(R.hz,-sd*rho,w);R.hp.x+=sd*(.20+.20*launch)*w;R.hp.z+=.26*land*g;R.hp.y=lerp(R.hp.y,hy+(DIM.stand-DIM.hipY),w);R.hx=lerp(R.hx,.30,w);R.sz+=-sd*.14*w;R.sx=lerp(R.sx,.16,w);R.hy=lerp(R.hy,sd*.22,w);R.sy=lerp(R.sy,0,w);R.nx-=.22*land*g;R.fit=w<.15;
+    eu.set(R.hx,R.hy,R.hz);q3.setFromEuler(eu);
+    for(let i=0;i<2;i++){const lo=(i?-1:1)===sd,off=lo?v2.set(sd*.05,-.62,.24):v2.set(-sd*.08,-.72,-.16);v3.copy(O_HIP[i]).add(off).applyQuaternion(q3).add(R.hp);const air=sat((t-(lo?.10:.02))/.14)*g;
+      if(air>0){const F=R.foot[i];ankleOf(F,F.pitch,v1);v1.lerp(v3,air);take(i,v1,.45*air,0,true)}}
+    /* the arm of the side he lands on goes out to the grass, the other across him */
+    const li=sd>0?0:1;hand(li,R.hp.x+sd*.40,.09,R.hp.z+.40,w*.9,sd*.3,-.2,-1);hand(1-li,R.hp.x+sd*.10,.26+.3*(1-land),R.hp.z+.46,w*.8,-sd*.5,-.4,-.6);
+    if(FL.up>=upT){FL.on=false;R.fit=true;for(let i=0;i<2;i++){const f=m.feet[i];f.hold=false;FT[i].on=false;f.busy=false;f.down=false;f.lx=f.x;f.lz=f.z;f.lyaw=f.yaw;f.t=0;f.T=i?.2:.13;f.skip=true}}}
+
+  /* ---- in a wall: hands together in front of him, and up off the grass as the kick is struck */
+  function wallLayer(s,dt){const wl=s.wall;m.wallW=damp(m.wallW||0,wl?1:0,8,dt>0?dt:1);const w=m.wallW;if(w<.02||FL.on||DV.on)return;
+    const hy=R.hp.y-(DIM.stand-DIM.hipY)-.03;hand(0,.045,hy,R.hp.z+.16,w,1,-.2,-.5);hand(1,-.045,hy,R.hp.z+.16,w,-1,-.2,-.5);R.sx+=.04*w;
+    const t=wl?wl.t:-1;if(t>=0&&t<.8){const j=.27*Math.sin(PI*sat((t-.08)/.52));if(j>0){for(const F of R.foot)if(F.ground){F.gy+=j;F.pitch=Math.max(F.pitch,Math.min(.9,j*3.2))}R.hp.y+=j;R.nx-=.12*sat(j*5)}}}
+
+  /* ---- a referee's arm, an assistant's flag. s.sig: {kind: 'up' (straight up: an indirect free kick, offside, a card) |
+     'point' (lx,ly,lz: the way, in his own frame) | 'adv' (both arms out in front: play on), arm: 0 left, 1 right} */
+  function signalLayer(s,dt){const g=s.sig,k=dt>0?dt:1;m.sigW=damp(m.sigW||0,g?1:0,g?11:6,k);if(g){const q=m.sigK||(m.sigK={});q.kind=g.kind;q.arm=g.arm|0;q.lx=g.lx||0;q.ly=g.ly||0;q.lz=g.lz==null?1:g.lz}const q=m.sigK,w=m.sigW;if(!q||w<.02)return;
+    if(q.kind==='up'){armTo(q.arm,3.0,0,.03,w);R.sz+=(q.arm?1:-1)*.03*w}
+    else{spineFK();const n=hyp(q.lx,q.ly,q.lz)||1,L=ARMLEN*.97;
+      for(let i=0;i<2;i++){if(q.kind==='point'&&i!==q.arm)continue;const sd=i?-1:1;sh.copy(O_SH[i]).applyQuaternion(chestQ).add(chestP);
+        if(q.kind==='adv')hand(i,sh.x+sd*.05,sh.y+.22*L,sh.z+.96*L,w,sd,-.6,0);else hand(i,sh.x+q.lx/n*L,sh.y+q.ly/n*L,sh.z+q.lz/n*L,w,sd*.4,-1,0)}}
+    R.nx-=.04*w}
+
   /* s: {x,z,yaw, vx,vz (optional: taken from the positions when absent), look:{x,y,z} in the world or null, crouch 0..1,
      has (the ball is his), from (where the ball was when it became his), hold (it is in his hands), ball (where the ball is drawn),
      kick:{id,t,dur,kind,power,yaw,fire}, tackle:{t,ok,lunge}, hit (seconds since he was robbed, or -1),
-     dive:{a,dir,h}, celebrate (seconds, or -1), mood (1 glad, -1 not)}; dt in seconds */
+     dive:{a,dir,h}, celebrate (seconds, or -1), mood (1 glad, -1 not), over (the ball is held over his head, for a throw-in),
+     down:{t,T,side} (brought down t seconds ago, for T), wall:{t} (in a wall; t seconds since the kick was struck, or -1),
+     sig (a referee's arm, see signalLayer)}; dt in seconds */
   /* a step is never backwards: a clock that runs back for a frame (the first frame of a page can) would leave numbers here that are
      not numbers, and a man who is not a number is not drawn at all */
-  m.update=(s,dt)=>{if(!(dt>0))dt=0;root(s,dt);stepFeet(s,dt);gaitPose(s,dt);keeperLayer(s,dt);ballLayer(s,dt);kickLayer(s,dt);touchLayer(s,dt);tackleLayer(s,dt);hitLayer(s);holdLayer(s);moodLayer(s,dt);if(m.layer)m.layer(s,dt,R);solve()};
+  m.update=(s,dt)=>{if(!(dt>0))dt=0;root(s,dt);stepFeet(s,dt);gaitPose(s,dt);keeperLayer(s,dt);fallLayer(s,dt);ballLayer(s,dt);kickLayer(s,dt);touchLayer(s,dt);tackleLayer(s,dt);hitLayer(s);wallLayer(s,dt);holdLayer(s);moodLayer(s,dt);signalLayer(s,dt);if(m.layer)m.layer(s,dt,R);solve()};
   /* whatever he was in the middle of is over (he has been put somewhere else) */
-  m.clear=()=>{K.id=null;K.was=null;TK.on=false;DV.on=false;DV.armed=true;TC.on=false;FT[0].on=FT[1].on=false;BL.on=false;BL.from=null;BL.hold=0;R.fit=true;for(const F of R.foot){F.ground=true;F.air=false}};
-  m.kicking=()=>K.id!=null;m.K=K;m.BL=BL;m.DV=DV;m.TK=TK;
+  m.clear=()=>{K.id=null;K.was=null;TK.on=false;DV.on=false;DV.armed=true;FL.on=false;TC.on=false;FT[0].on=FT[1].on=false;BL.on=false;BL.from=null;BL.hold=0;BL.over=0;R.fit=true;for(const F of R.foot){F.ground=true;F.air=false}};
+  m.kicking=()=>K.id!=null;m.K=K;m.BL=BL;m.DV=DV;m.TK=TK;m.FL=FL;
   return m}
 
 /* ================= the match, said to the picture =================
@@ -403,7 +450,7 @@ export function createMotion(body,opts={}){const bn=body.bones,idh=hash(body.id|
    a: what is kept for him between frames, {st, had, from, …}. c: {ball: the simulation's, own: who has it, live, scorer,
    goalT, drawn: the ball as it is drawn {x,y,z}, free: nobody had the ball a frame ago, cam: where the camera is when it has
    come down to a scorer, or null}. */
-const KIND={pass:'pass',lob:'lob',shot:'shot',punt:'punt',throw:'throw'};
+const KIND={pass:'pass',lob:'lob',shot:'shot',punt:'punt',throw:'throw',throwin:'throwin'};
 export function drive(p,a,c){const st=a.st,b=c.ball,own=c.own,has=own===p,ownTeam=own?own.team:-1,dx=b.x-p.x,dz=b.y-p.y,d2=dx*dx+dz*dz;
   /* which way he faces. The simulation turns a man the way he runs; a keeper who shuffles across his goal and a defender who
      backs off in front of the man with the ball watch the ball while they do it, which is half of what makes them look like
@@ -418,4 +465,29 @@ export function drive(p,a,c){const st=a.st,b=c.ball,own=c.own,has=own===p,ownTea
   st.tackle=p.tk>0?(a.tk||(a.tk={})):null;if(st.tackle){st.tackle.t=.45-p.tk;st.tackle.ok=p.tkOk;st.tackle.lunge=p.tkLunge}
   st.hit=p.hit>0?.45-p.hit:-1;st.hold=p.gk&&has&&p.hold>0;
   st.dive=p.gk&&p.dive?(a.dv||(a.dv={})):null;if(st.dive){st.dive.a=Math.abs(p.dive);st.dive.dir=p.dive>0?1:-1;st.dive.h=p.diveZ||0;st.dive.wy=p.diveY}
-  st.celebrate=p.celeb>0?c.goalT:-1;st.mood=c.scorer&&!p.celeb?(p.team===c.scorer.team?1:-1):0;st.ball=c.drawn||null;return st}
+  st.celebrate=p.celeb>0?c.goalT:-1;st.mood=c.scorer&&!p.celeb?(p.team===c.scorer.team?1:-1):0;st.ball=c.drawn||null;
+  /* the laws: a throw-in in his hands, a man brought down, a man in a wall (which jumps when the kick is struck) */
+  st.over=has&&p.rs==='throw';
+  if(p.down>0){if(!a.dn){a.dn=true;a.fn=(a.fn||0)+1;a.fs=((p.pid|0)+a.fn)&1?1:-1}const d=a.dw||(a.dw={});d.t=1.5-p.down;d.T=1.5;d.side=a.fs;st.down=d}else{a.dn=false;st.down=null}
+  if(p.wall){const w=a.wl||(a.wl={});w.t=c.fkT==null?-1:c.fkT;st.wall=w}else st.wall=null;
+  st.sig=null;return st}
+/* the referee and his assistants: where they are and what their arms say. r: S.ref or one of S.ar; kind 'ref' | 'ar'.
+   c: {ball: the ball as drawn, S: the match} */
+export function driveRef(r,a,c,kind){const st=a.st,S=c.S,yaw=PI/2-r.face,cs=Math.cos(yaw),sn=Math.sin(yaw);
+  st.x=r.x;st.z=r.y;st.vx=r.vx||0;st.vz=r.vy||0;st.yaw=yaw;st.has=false;st.carry=false;st.from=null;st.crouch=0;st.kick=null;st.tackle=null;st.hit=-1;st.hold=false;st.dive=null;st.celebrate=-1;st.mood=0;st.over=false;st.down=null;st.wall=null;st.ball=null;st.look=c.drawn||null;st.lookDown=0;
+  const loc=(wx,wz,ly,g)=>{g.lx=wx*cs-wz*sn;g.lz=wx*sn+wz*cs;g.ly=ly;g.kind='point';g.arm=g.lx>=0?0:1;return g},g=a.sg||(a.sg={});let on=false;
+  if(kind==='ref'){const d=S.dead,team=r.sigTeam||0,dir=team===0?1:-1;a.card=null;
+    if(r.card&&r.card.up!=null&&r.card.up>.12){g.kind='up';g.arm=1;on=true;a.card=r.card.kind}
+    else if(r.sig==='adv'){g.kind='adv';g.arm=0;on=true}
+    else if(r.sig==='ind'){g.kind='up';g.arm=0;on=true}
+    else if(r.sig==='pen'){const sx=dir*(52.5-11)-r.x,sz=-r.y,n=Math.hypot(sx,sz)||1;loc(sx/n,sz/n,-.42,g);on=true}
+    else if(r.sig==='fk'){loc(dir,0,.12,g);on=true}}
+  else{a.flag=r.flag>0?r.flagKind:null;if(r.flag>0){const k=r.flagKind,dx=r.flagDir||1;on=true;
+      if(k==='off'){if(r.flagT!=null&&r.flagT<1.1){g.kind='up';g.arm=1}else{loc(0,r.y<0?1:-1,.05,g);g.arm=1}}
+      else if(k==='throw'){loc(dx,0,.55,g);g.arm=1}else if(k==='corner'){loc(dx,0,-.5,g);g.arm=1}else{loc(dx*.3,r.y<0?1:-1,.02,g);g.arm=1}}}
+  st.sig=on?g:null;return st}
+/* a man who was sent off: he walks to the nearer touchline with his head down, and is gone. g: {pid,team,x,y,t} of S.gone */
+export function driveGone(g,a,now){const st=a.st,tt=Math.max(0,now-g.t),ty=(g.y>=0?1:-1)*37.8,L=Math.abs(ty-g.y),v=1.75,d=Math.min(L,v*Math.max(0,tt-.4)),sg=Math.sign(ty-g.y)||1,mv=d<L&&tt>.4;
+  st.x=g.x;st.z=g.y+sg*d;st.vx=0;st.vz=mv?sg*v:0;st.yaw=sg>0?0:PI;st.has=false;st.carry=false;st.from=null;st.crouch=0;st.kick=null;st.tackle=null;st.hit=-1;st.hold=false;st.dive=null;st.celebrate=-1;st.mood=0;st.over=false;st.down=null;st.wall=null;st.sig=null;st.ball=null;st.look=null;st.lookDown=.3;
+  a.goneDone=d>=L;return st}
+

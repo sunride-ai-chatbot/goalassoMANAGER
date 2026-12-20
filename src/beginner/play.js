@@ -6,8 +6,11 @@
    and provider, shots, saves, possession, corners, the minute). When the whistle goes M is done and the ordinary end of a match
    takes it from there: the table, the money, the paper, the ratings, penalties after a level cup tie.
    A match left in the middle is not lost: M holds the minute and the score, and the engine plays the rest as a watched match.
-   Not in it yet: substitutions, the approach and the shout bar during a played match, cards and injuries (the played match has no
-   fouls), offside. */
+   The laws of the played match come back the same way: a yellow card is the engine's `yellow` on the man's entry of M.xi, a
+   red (or a second yellow) takes him out of M.xi and suspends him as the engine would, a penalty is the engine's `pen` or
+   `penmiss`. So the paper, the ratings, the suspension list and a match finished in watching all see a played match's cards
+   as they see a watched one's. Fouls, offsides and advantage have no words in the engine and are not written.
+   Not in it yet: substitutions, the approach and the shout bar during a played match, injuries. */
 let Bself=null;
 const BSELF_GK=['#f2c230','#29a985','#ff7a1a','#b388ff','#e9edf2'];
 function BselfTeam(M,c,kit){const order={GK:0,DF:1,MF:2,FW:3},rows=xiPlayers(M,c).sort((x,y)=>order[x.e.slot||x.p.pos]-order[y.e.slot||y.p.pos]);
@@ -17,7 +20,7 @@ function BselfTeam(M,c,kit){const order={GK:0,DF:1,MF:2,FW:3},rows=xiPlayers(M,c
   const out={id:c.id,name:c.name,short:c.short||c.name,kit:kit.fill,trim:kit.stroke,looks,k:1,players:rows.map(({p,e},i)=>{const slot=e.slot||p.pos;
     /* the six numbers the game already shows for him, moved by what moves him in any match: form and morale, and a place that is not his */
     let d=0;try{d=effOvr(Object.assign({},p,{fit:100}))-p.ovr}catch(err){}if(slot!==p.pos&&slot!=='GK'&&p.pos!=='GK')d-=4;if((slot==='GK')!==(p.pos==='GK'))d-=18;lvl+=p.ovr+d;
-    return {pid:p.id,slot,name:fullName(p),short:p.last||p.first||fullName(p),number:p.no||i+1,fit:p.fit==null?100:p.fit,at:(slot==='GK'&&p.pos!=='GK'?[40,40,40,p.ovr-10,55,60]:attrs(p)).map(v=>clamp(Math.round(v+d),25,99))}})};out.lvl=lvl/Math.max(1,rows.length);return out}
+    return {pid:p.id,slot,name:fullName(p),short:p.last||p.first||fullName(p),number:p.no||i+1,fit:p.fit==null?100:p.fit,yel:e.yel|0,at:(slot==='GK'&&p.pos!=='GK'?[40,40,40,p.ovr-10,55,60]:attrs(p)).map(v=>clamp(Math.round(v+d),25,99))}})};out.lvl=lvl/Math.max(1,rows.length);return out}
 /* How hard a played match is. Nobody chooses a level: it follows the two elevens, as a watched match does.
    — The pitch is steeper than the engine: two computers four rating points apart end like the engine's eight (the better side
      wins six in ten and loses one), and eight apart is a walk-over. So half of the gap between the two elevens is taken out
@@ -40,10 +43,21 @@ function BselfEvent(M,e,S){const mine=me(),opp=club(M.h===mine.id?M.a:M.h),cOf=t
   if(S){for(const t of [0,1]){const c=cOf(t);M.shots[c.id]=S.stat.shots[t];M.sot[c.id]=S.stat.sot[t];M.corners[c.id]=S.stat.corners[t];M.passes[c.id]=S.stat.passes[t]}}
   if(e.type==='minute'){M.m=Math.max(M.m,Math.min(90,e.minute));if(S){const k=M._pl||(M._pl=[0,0]),d0=S.stat.poss[0]-k[0],d1=S.stat.poss[1]-k[1],f=d0+d1>0?d0/(d0+d1):.5;M._pl=[S.stat.poss[0],S.stat.poss[1]];M.poss[mine.id]+=f;M.poss[opp.id]+=1-f;(M.pm=M.pm||[]).push((f>=.5)===(M.h===mine.id)?1:0)}
     if(M.m===45||M.m%15===0)Bwrite();return}
-  if(e.type==='goal'){const c=cOf(e.team),p=pl(c,e.pid),spot=BselfSpot(e,e.team),as=pl(c,e.asst);if(c.id===M.h)M.gh++;else M.ga++;M.m=Math.max(M.m,Math.min(90,e.m));
-    const ev={m:M.m,t:'goal',team:c.id,pid:p?p.id:null,name:p?fullName(p):'שער עצמי',x:spot.x,y:spot.y,xg:xgOf(spot.x,spot.y),path:[[+clamp(spot.x-14,20,104).toFixed(1),+clamp(spot.y+(spot.y>34?-9:9),2,66).toFixed(1)],[spot.x,spot.y]],played:true};
+  if(e.type==='goal'){const pen=!!e.pen,c=cOf(e.team),p=pl(c,e.pid),spot=pen?{x:94,y:34}:BselfSpot(e,e.team),as=pen?null:pl(c,e.asst);if(c.id===M.h)M.gh++;else M.ga++;M.m=Math.max(M.m,Math.min(90,e.m));
+    const ev={m:M.m,t:pen&&p?'pen':'goal',team:c.id,pid:p?p.id:null,name:p?fullName(p):'שער עצמי',x:spot.x,y:spot.y,xg:pen?.76:xgOf(spot.x,spot.y),path:[[+clamp(spot.x-14,20,104).toFixed(1),+clamp(spot.y+(spot.y>34?-9:9),2,66).toFixed(1)],[spot.x,spot.y]],played:true};
     if(!p)ev.own=true;else{const s=pstat(M,c.id,p.id);s.sh++;s.sot++;s.g++;s.xg+=ev.xg;if(as){ev.asst=as.id;ev.asstName=fullName(as);pstat(M,c.id,as.id).a++}}
     M.ev.push(ev);M.mo={m:M.m,team:c.id};try{CROWD.goal(e.team===0)}catch(err){}try{buzz('goal')}catch(err){}Bwrite();return}
+  /* a penalty that was not scored, in the engine's word for it */
+  if(e.type==='shot'&&e.pen){const c=cOf(e.team),p=pl(c,e.pid);if(!p)return;const how=e.sub==='save'?'save':'off',ev={m:Math.max(M.m,Math.min(90,e.m)),t:'penmiss',team:c.id,pid:p.id,name:fullName(p),x:94,y:34,xg:.76,path:[[82,34],[94,34]],how,played:true};
+    const s=pstat(M,c.id,p.id);s.sh++;s.xg+=.76;if(how==='save'){s.sot++;const o=cOf(1-e.team),gk=pl(o,e.gk);if(gk){ev.gk=gk.id;ev.gkName=fullName(gk);pstat(M,o.id,gk.id).sv++}}M.ev.push(ev);try{CROWD.chance()}catch(err){}Bwrite();return}
+  /* cards. A yellow is counted on his entry of the eleven; a red (the second yellow too, which the engine tells as a red alone)
+     takes him out of it and suspends him for the next match, as a watched match's red does */
+  if(e.type==='card'){const c=cOf(e.team),p=pl(c,e.pid);if(!p)return;const x=(M.xi[c.id]||[]).find(q=>q.pid===p.id);M.m=Math.max(M.m,Math.min(90,e.m));
+    if(e.kind==='yel'){if(x)x.yel=(x.yel|0)+1;if(!e.second)M.ev.push({m:M.m,t:'yellow',team:c.id,pid:p.id,name:fullName(p),played:true})}
+    else{if(x){markOut(M,c,x);M.xi[c.id]=M.xi[c.id].filter(q=>q!==x)}p.susp=Math.max(p.susp||0,1);M.ev.push({m:M.m,t:'red',team:c.id,pid:p.id,name:fullName(p),played:true});try{buzz('card')}catch(err){}}
+    Bwrite();return}
+  /* a keeper was sent off and one of the ten took the gloves: he is the eleven's keeper for whatever is left of the match */
+  if(e.type==='keeper'){const c=cOf(e.team),x=(M.xi[c.id]||[]).find(q=>q.pid===e.pid);if(x)x.slot='GK';Bwrite();return}
   if(e.type==='shot'){const c=cOf(e.team),p=pl(c,e.pid),spot=BselfSpot(e,e.team),kind=e.sub==='save'?'save':e.sub==='post'?'post':'off';if(!p)return;
     const ev={m:Math.max(M.m,Math.min(90,e.m)),t:'shot',sub:kind,team:c.id,pid:p.id,name:fullName(p),x:spot.x,y:spot.y,xg:xgOf(spot.x,spot.y),path:[[+clamp(spot.x-12,20,104).toFixed(1),spot.y],[spot.x,spot.y]],played:true,quiet:kind==='off'};
     const s=pstat(M,c.id,p.id);s.sh++;s.xg+=ev.xg;if(kind==='save'){s.sot++;const o=cOf(1-e.team),gk=pl(o,e.gk);if(gk){ev.gk=gk.id;ev.shooter=ev.name;ev.name=fullName(gk);pstat(M,o.id,gk.id).sv++}try{CROWD.chance()}catch(err){}}

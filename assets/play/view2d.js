@@ -14,17 +14,21 @@ export function createView2D(stage,teams){
     for(let i=-6;i<6;i++){c.fillStyle=i%2?'#17633a':'#1a6c40';c.fillRect(X(i*HX/6),Y(-HY),HX/6*sc+1,HY*2*sc)}
     c.strokeStyle='rgba(255,255,255,.75)';c.lineWidth=Math.max(1.5,sc*.14);rect(-HX,-HY,HX*2,HY*2);line(0,-HY,0,HY);c.beginPath();c.arc(X(0),Y(0),9.15*sc,0,7);c.stroke();
     for(const s of [-1,1]){rect(s>0?HX-BOXX:-HX,-BOXY,BOXX,BOXY*2);rect(s>0?HX-5.5:-HX,-9.16,5.5,18.32);c.fillStyle='rgba(255,255,255,.9)';c.fillRect(X(s*HX)-(s<0?sc*1.6:0),Y(-GY),sc*1.6,GY*2*sc);c.strokeStyle='rgba(255,255,255,.75)'}
+    /* the referee and his assistants (a flag that is up is drawn up), and whoever is walking off */
+    if(S.ref){const r=Math.max(5,sc*.8),o=[[S.ref,null],[S.ar[0],S.ar[0].flag>0],[S.ar[1],S.ar[1].flag>0]];for(const [q,fl] of o){const x=X(q.x),y=Y(q.y);c.fillStyle='#17181c';c.strokeStyle='#f2d22e';c.lineWidth=2;c.beginPath();c.arc(x,y,r,0,7);c.fill();c.stroke();if(fl){c.fillStyle='#ffd21e';c.fillRect(x+r*.4,y-r*2.2,r*1.1,r*.9);c.strokeStyle='#222';c.beginPath();c.moveTo(x+r*.4,y-r*2.2);c.lineTo(x+r*.4,y-r*.2);c.stroke()}}
+      const k=S.ref.card;if(k&&k.up!=null){c.fillStyle=k.kind==='red'?'#e5252a':'#ffd21e';c.fillRect(X(S.ref.x)+r*.5,Y(S.ref.y)-r*2.6,r*.9,r*1.25)}}
+    if(S.gone)for(const g of S.gone){const tt=S.t-g.t;if(tt>8)continue;const t=teams[g.team],y=g.y+(g.y>=0?1:-1)*Math.max(0,tt-.4)*1.75;c.globalAlpha=Math.max(0,1-tt/8);c.fillStyle=t.kit;c.beginPath();c.arc(X(g.x),Y(y),Math.max(6,sc*.95),0,7);c.fill();c.globalAlpha=1}
     const ps=[...S.players].sort((p,q)=>p.y-q.y);
     for(const p of ps){const t=teams[p.team],x=X(p.x),y=Y(p.y),r=Math.max(6,sc*.95);
       c.fillStyle='rgba(0,0,0,.28)';c.beginPath();c.ellipse(x+1,y+r*.55,r*.95,r*.5,0,0,7);c.fill();
       if(p.idx===S.ctrl){c.strokeStyle='#00FF9D';c.lineWidth=3;c.beginPath();c.arc(x,y,r+5,0,7);c.stroke()}
-      c.fillStyle=p.gk?(t.gkKit||'#f2c230'):t.kit;c.strokeStyle=t.trim||'#fff';c.lineWidth=2;c.beginPath();c.arc(x,y,r,0,7);c.fill();c.stroke();
+      c.fillStyle=p.gk?(t.gkKit||'#f2c230'):t.kit;c.strokeStyle=t.trim||'#fff';c.lineWidth=2;c.beginPath();if(p.down>.3)c.ellipse(x,y,r*1.35,r*.7,p.face,0,7);else c.arc(x,y,r,0,7);c.fill();c.stroke();   /* a man on the ground is drawn lying */
       c.strokeStyle='rgba(255,255,255,.9)';c.lineWidth=2;c.beginPath();c.moveTo(x,y);c.lineTo(x+Math.cos(p.face)*r*1.25,y+Math.sin(p.face)*r*1.25);c.stroke();
       if(sc>7.5){c.fillStyle=t.ink||'#fff';c.font=`800 ${Math.round(r*1.05)}px Heebo,Arial`;c.textAlign='center';c.textBaseline='middle';c.fillText(String(p.number),x,y+.5)}}
     const bx=X(b.x),by=Y(b.y),br=Math.max(3.5,sc*.36)*(1+b.z*.12);c.fillStyle='rgba(0,0,0,.35)';c.beginPath();c.ellipse(bx+b.z*sc*.35,by+b.z*sc*.35+2,br,br*.6,0,0,7);c.fill();
     c.fillStyle='#fff';c.strokeStyle='#111';c.lineWidth=1.2;c.beginPath();c.arc(bx,by-b.z*sc*.5,br,0,7);c.fill();c.stroke()}
   const clamp=(v,a,b)=>v<a?a:v>b?b:v;
-  return {kind:'2d',draw,resize,dispose(){disposed=true;cv.remove()},
+  return {kind:'2d',pen:false,draw,resize,dispose(){disposed=true;cv.remove()},point(x,y){return [X(x),Y(y)]},
     /* where a player is on the stage, for the name over the man the coach has */
     screen(p,low){return [X(p.x),low?Y(p.y)+Math.max(6,sc*.95)+6:Y(p.y)-Math.max(6,sc*.95)-8]}}
 }

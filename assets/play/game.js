@@ -47,6 +47,11 @@ const CSS=`
 .pl-root.pl-watch .pl-b,.pl-root.pl-watch .pl-stick,.pl-root.pl-watch .pl-stam,.pl-root.pl-watch .pl-tag{display:none}
 /* a goal: the camera goes to the scorer and the controls step back for the two and a half seconds nobody steers */
 .pl-b,.pl-stick,.pl-stam,.pl-radar,.pl-tag{transition:opacity .3s}.pl-root.pl-cine .pl-b,.pl-root.pl-cine .pl-stick,.pl-root.pl-cine .pl-stam,.pl-root.pl-cine .pl-radar,.pl-root.pl-cine .pl-tag{opacity:0!important}
+.pl-msg i.pl-cd{display:inline-block;width:11px;height:15px;border-radius:2px;margin-inline-end:7px;vertical-align:-2px;box-shadow:0 1px 3px rgba(0,0,0,.6)}.pl-msg i.pl-cd.y{background:#ffd21e}.pl-msg i.pl-cd.r{background:#e5252a}
+/* a penalty: where it is aimed, on the goal itself, and nothing on the screen that is not part of it */
+.pl-aim{position:absolute;left:0;top:0;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;border:2px solid #00FF9D;box-shadow:0 0 0 2px rgba(0,0,0,.35),0 0 12px rgba(0,255,157,.6);pointer-events:none;will-change:transform}
+.pl-aim::after{content:'';position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:#00FF9D}
+.pl-root.pl-pen .pl-radar,.pl-root.pl-pen .pl-b.run,.pl-root.pl-pen .pl-b.pass,.pl-root.pl-pen .pl-stam,.pl-root.pl-pen .pl-tag{opacity:0!important;pointer-events:none}.pl-root.pl-pen.pl-keep .pl-b.shoot{opacity:0!important;pointer-events:none}
 .pl-turn{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);padding:4px 12px;border-radius:999px;background:rgba(5,10,26,.8);font-size:12px;color:#c9d3ea;direction:rtl;white-space:nowrap}
 @media(max-height:360px){.pl-b.shoot{width:74px;height:74px}.pl-b.pass{width:64px;height:64px;right:calc(max(22px,env(safe-area-inset-right)) + 84px)}.pl-b.run{width:58px;height:58px;bottom:calc(max(26px,env(safe-area-inset-bottom)) + 82px)}.pl-stam{bottom:calc(max(26px,env(safe-area-inset-bottom)) + 146px)}}
 `;
@@ -61,12 +66,12 @@ export function createGame(host,cfg,cb={}){
   const T=cfg.teams,root=document.createElement('div');root.className='pl-root';root.setAttribute('role','application');root.setAttribute('aria-label','משחק כדורגל');
   root.innerHTML=`<div class="pl-stage"></div><div class="pl-pad"><div class="pl-stick"><i></i></div></div>
     <div class="pl-hud"><div class="pl-score" dir="ltr"><span class="pl-t"><i style="background:${esc(T[0].kit)}"></i>${esc(T[0].short||T[0].name)}</span><b data-s0>0</b><span>:</span><b data-s1>0</b><span class="pl-t">${esc(T[1].short||T[1].name)}<i style="background:${esc(T[1].kit)}"></i></span><em data-clock>0′</em></div>
-    <canvas class="pl-radar" width="264" height="172"></canvas><div class="pl-tag" hidden></div><div class="pl-msg" aria-live="polite"></div><div class="pl-pow"><i></i></div><div class="pl-stam"><i></i></div>
+    <canvas class="pl-radar" width="264" height="172"></canvas><div class="pl-tag" hidden></div><div class="pl-aim" hidden></div><div class="pl-msg" aria-live="polite"></div><div class="pl-pow"><i></i></div><div class="pl-stam"><i></i></div>
     <button type="button" class="pl-pause" aria-label="הפסקה">II</button></div>
     <button type="button" class="pl-b run" data-b="run">ספרינט</button><button type="button" class="pl-b pass" data-b="pass">מסירה</button><button type="button" class="pl-b shoot" data-b="shoot">בעיטה</button>
     <div class="pl-panel" hidden></div>`;
   host.append(root);if(cfg.human===-1)root.classList.add('pl-watch');
-  const $=s=>root.querySelector(s),stage=$('.pl-stage'),panel=$('.pl-panel'),tag=$('.pl-tag'),msg=$('.pl-msg'),stick=$('.pl-stick'),knob=$('.pl-stick i'),pow=$('.pl-pow'),stam=$('.pl-stam'),radar=$('.pl-radar').getContext('2d');
+  const $=s=>root.querySelector(s),stage=$('.pl-stage'),panel=$('.pl-panel'),tag=$('.pl-tag'),aim=$('.pl-aim'),msg=$('.pl-msg'),stick=$('.pl-stick'),knob=$('.pl-stick i'),pow=$('.pl-pow'),stam=$('.pl-stam'),radar=$('.pl-radar').getContext('2d');
   const ac=new AbortController(),on=(el,ev,fn,o)=>el.addEventListener(ev,fn,Object.assign({signal:ac.signal},o||{}));
   let sim=null,S=null,view=null,raf=0,last=0,acc=0,running=false,disposed=false,rot=false,LW=0,LH=0,half=cfg.half||180,pace=cfg.human===-1?1:clamp(+cfg.pace||1,.6,1),msgT=0,tagKey='',mode='',shootAt=0,passAt=0;
   const input={mx:0,my:0,sprint:false,pass:false,lob:false,shoot:null,tackle:false,sw:false},keys=new Set();let jid=null,jx=0,jy=0,jox=0,joy=0;
@@ -79,6 +84,8 @@ export function createGame(host,cfg,cb={}){
   function setView(v){if(view)view.dispose();view=v;view.resize()}
   function say(html,ms=1800,small){msg.innerHTML=html;msg.classList.toggle('sm',!!small);msg.classList.add('on');msgT=performance.now()+ms}
   const hasBall=()=>!!S&&S.ctrl>=0&&S.ball.owner===S.players[S.ctrl];
+  /* a penalty that is the coach's to take (until he has set off), and one he faces */
+  const penNow=()=>S&&S.pen&&!S.pen.taken?S.pen:null,myPen=()=>{const P=penNow();return !!P&&cfg.human!==-1&&P.team===0&&!P.go},canKick=()=>hasBall()||myPen();
 
   /* ---------- hands ---------- */
   on($('.pl-pad'),'pointerdown',e=>{const [x,y]=local(e);if(jid!=null||x>LW*.55)return;jid=e.pointerId;jox=x;joy=y;jx=jy=0;stick.style.left=x+'px';stick.style.top=y+'px';stick.classList.add('on');knob.style.transform='';e.preventDefault()});
@@ -86,8 +93,8 @@ export function createGame(host,cfg,cb={}){
   const jend=e=>{if(e.pointerId!==jid)return;jid=null;jx=jy=0;stick.classList.remove('on');knob.style.transform='';stick.style.left=stick.style.top=''};on(root,'pointerup',jend);on(root,'pointercancel',jend);
   function press(k,down){const now=performance.now();
     if(k==='run'){input.sprint=down;return}
-    if(k==='pass'){if(down){if(hasBall())passAt=now;else input.sw=true}else if(passAt){if(now-passAt>300)input.lob=true;else input.pass=true;passAt=0}}
-    if(k==='shoot'){if(down){if(hasBall()){shootAt=now;pow.classList.add('on')}else input.tackle=true}else if(shootAt){input.shoot=Math.min(1,.25+(now-shootAt)/700*.75);shootAt=0;pow.classList.remove('on')}}}
+    if(k==='pass'){if(penNow())return;if(down){if(hasBall())passAt=now;else input.sw=true}else if(passAt){if(now-passAt>300)input.lob=true;else input.pass=true;passAt=0}}
+    if(k==='shoot'){if(down){if(canKick()){shootAt=now;pow.classList.add('on')}else if(!penNow())input.tackle=true}else if(shootAt){input.shoot=Math.min(1,.25+(now-shootAt)/700*.75);shootAt=0;pow.classList.remove('on')}}}
   for(const el of root.querySelectorAll('.pl-b')){const k=el.dataset.b;on(el,'pointerdown',e=>{e.preventDefault();e.stopPropagation();try{el.setPointerCapture(e.pointerId)}catch(_){}el.classList.add('on');press(k,true)});
     for(const ev of ['pointerup','pointercancel'])on(el,ev,e=>{e.stopPropagation();el.classList.remove('on');press(k,false)})}
   const KEY={KeyZ:'pass',KeyJ:'pass',KeyX:'shoot',KeyK:'shoot',Space:'shoot',ShiftLeft:'run',ShiftRight:'run',KeyC:'run'};
@@ -97,7 +104,9 @@ export function createGame(host,cfg,cb={}){
   on(document,'visibilitychange',()=>{if(document.hidden&&running)pausePanel()});
   on($('.pl-pause'),'click',()=>pausePanel());
   function readInput(){let kx=(keys.has('ArrowRight')||keys.has('KeyD')?1:0)-(keys.has('ArrowLeft')||keys.has('KeyA')?1:0),ky=(keys.has('ArrowDown')||keys.has('KeyS')?1:0)-(keys.has('ArrowUp')||keys.has('KeyW')?1:0);
-    if(kx||ky){const n=Math.hypot(kx,ky);input.mx=kx/n;input.my=ky/n}else{input.mx=jx;input.my=jy}input.busy=!!(shootAt||passAt);return input}
+    if(kx||ky){const n=Math.hypot(kx,ky);input.mx=kx/n;input.my=ky/n}else{input.mx=jx;input.my=jy}input.busy=!!(shootAt||passAt);
+    /* a penalty seen from behind the ball: across the stick is across the goal, up the stick is up the goal */
+    const P=penNow();input.pen=P&&view&&view.pen?{y:clamp(input.mx*(P.team===0?1:-1),-1,1),z:clamp(-input.my,0,1)}:null;return input}
 
   /* ---------- panels ---------- */
   function show(html,handlers){running=false;panel.innerHTML=`<div class="pl-card">${html}</div>`;panel.hidden=false;for(const [sel,fn] of Object.entries(handlers||{}))for(const el of panel.querySelectorAll(sel))el.addEventListener('click',e=>fn(e,el))}
@@ -119,16 +128,31 @@ export function createGame(host,cfg,cb={}){
   /* ---------- the loop ---------- */
   const nameOf=(team,pid)=>{const p=T[team]&&T[team].players.find(p=>p.pid===pid);return p?(p.short||p.name):''};
   function events(){for(const e of sim.drain()){
-      if(e.type==='goal'){view.goal&&view.goal(e.team,e.y);say(`שער! ${esc(e.pid!=null?nameOf(e.team,e.pid):'שער עצמי')}<small>${esc(T[e.team].name)} · ${e.m}′</small>`,2600)}
+      if(e.type==='goal'){view.goal&&view.goal(e.team,e.y);say(`${e.pen?'שער בפנדל!':e.fk?'שער בבעיטה חופשית!':'שער!'} ${esc(e.pid!=null?nameOf(e.team,e.pid):'שער עצמי')}<small>${esc(T[e.team].name)} · ${e.m}′</small>`,2600)}
+      else if(e.type==='shot'&&e.pen)say(e.sub==='save'?`הפנדל נהדף! ${esc(nameOf(e.gkTeam,e.gk))}`:'הפנדל הוחמץ',1900);
       else if(e.type==='shot'&&e.sub==='save')say(`הצלה של ${esc(nameOf(e.gkTeam,e.gk))}`,1300,true);
       else if(e.type==='shot'&&e.sub==='post')say('קורה!',1300,true);
-      else if(e.type==='dead'&&e.kind!=='kickoff')say(({corner:'קרן',throw:'חוץ',gk:'בעיטת שער'})[e.kind]+`<small>${esc(T[e.team].short||T[e.team].name)}</small>`,1100,true);
+      /* the laws: what the referee gave, in the words a crowd would use */
+      else if(e.type==='penalty')say(`פנדל!<small>${esc(T[e.team].name)}</small>`,2400);
+      else if(e.type==='card'){const n=esc(nameOf(e.team,e.pid));if(e.kind==='red')say(`<i class="pl-cd r"></i>${e.second?'צהוב שני ואדום':'כרטיס אדום'} · ${n}<small>${esc(T[e.team].short||T[e.team].name)} בחיסרון</small>`,2800);else if(!e.second)say(`<i class="pl-cd y"></i>כרטיס צהוב · ${n}`,2000)}
+      else if(e.type==='foul'){if(!e.pen&&!e.card)say(`עבירה<small>${esc(nameOf(e.team,e.pid))}</small>`,1200,true)}
+      else if(e.type==='adv')say('יתרון · ממשיכים',1200,true);
+      else if(e.type==='offside')say(`נבדל<small>${esc(nameOf(e.team,e.pid))}</small>`,1500,true);
+      else if(e.type==='keeper')say(`${esc(nameOf(e.team,e.pid))} עומד בשער`,1600,true);
+      else if(e.type==='dead'&&e.kind==='fk'){if(!msgT||msg.classList.contains('sm'))say((e.ind?'בעיטה חופשית עקיפה':'בעיטה חופשית')+`<small>${esc(T[e.team].short||T[e.team].name)}</small>`,1300,true)}
+      else if(e.type==='dead'&&e.kind!=='kickoff'&&e.kind!=='pen')say(({corner:'קרן',throw:'זריקת חוץ',gk:'בעיטת שער'})[e.kind]+`<small>${esc(T[e.team].short||T[e.team].name)}</small>`,1100,true);
       else if(e.type==='half'){cb.onEvent&&cb.onEvent(e,S);halfPanel();continue}
       else if(e.type==='full'){cb.onEvent&&cb.onEvent(e,S);fullPanel();continue}
       cb.onEvent&&cb.onEvent(e,S)}}
   function hud(now){root.classList.toggle('pl-cine',S.phase==='goal'&&view&&view.kind==='3d');$('[data-s0]').textContent=S.score[0];$('[data-s1]').textContent=S.score[1];$('[data-clock]').textContent=Math.min(90,Math.floor(S.clock/60))+'′';
     if(msgT&&now>msgT){msg.classList.remove('on');msgT=0}
-    const c=S.ctrl>=0?S.players[S.ctrl]:null,m=hasBall()?'att':'def';if(m!==mode){mode=m;$('.pl-b.pass').textContent=m==='att'?'מסירה':'החלף';$('.pl-b.shoot').textContent=m==='att'?'בעיטה':'תיקול'}
+    const c=S.ctrl>=0?S.players[S.ctrl]:null,P=cfg.human===-1?null:penNow(),m=P?'pen':hasBall()?(c.rs==='throw'?'thr':'att'):'def';
+    if(m!==mode){mode=m;$('.pl-b.pass').textContent=m==='thr'?'זריקה':m==='def'?'החלף':'מסירה';$('.pl-b.shoot').textContent=m==='thr'?'רחוק':m==='def'?'תיקול':'בעיטה';
+      if(m==='thr')say('זריקת חוץ שלך<small>הג׳ויסטיק מכוון, מסירה זורקת</small>',2200,true);
+      if(m==='pen')say(P.team===0?'הפנדל שלך<small>הג׳ויסטיק מכוון על השער · החזיקו בעיטה לעוצמה</small>':'פנדל נגדך<small>ג׳ויסטיק לצד: לשם השוער שלך קופץ</small>',3600)}
+    root.classList.toggle('pl-pen',!!P);root.classList.toggle('pl-keep',!!P&&P.team!==0);
+    /* where the penalty is aimed: a ring on the goal itself */
+    if(P&&P.team===0&&view.point){const e=1,q=view.point(e*52.5,P.aim[0]*3.2,.25+P.aim[1]*2);if(q){aim.hidden=false;aim.style.transform=`translate(${q[0].toFixed(1)}px,${q[1].toFixed(1)}px)`}else aim.hidden=true}else aim.hidden=true;
     if(c){const key=c.team+':'+c.pid;if(key!==tagKey){tagKey=key;tag.textContent=c.short||c.name}const q=view.screen(c,true);if(q){tag.hidden=false;tag.style.transform=`translate(${q[0].toFixed(1)}px,${q[1].toFixed(1)}px) translate(-50%,0)`}else tag.hidden=true;
       stam.firstChild.style.width=Math.round(c.en*100)+'%';stam.classList.toggle('low',c.en<.2)}else tag.hidden=true;
     if(shootAt)pow.firstChild.style.height=Math.min(100,(now-shootAt)/7)+'%';

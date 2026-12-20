@@ -10,7 +10,7 @@
 //   ?n=5            how many figures       ?move=stand|walk|jog|sprint|strafe|back|circle|stopgo|turn|zig|kick|pass|...
 //   ?cam=front|side|back|34|top|close      ?speed=<m/s>     ?gk  the last figure is a goalkeeper     ?static  no motion at all
 import * as T from '../demo3d/vendor/three.js';
-import {makeBody,BONE} from './body.js';
+import {makeBody,BONE,makeFlag,makeCard} from './body.js';
 const q=new URLSearchParams(location.search),N=+q.get('n')||5,move=q.get('move')||'stand';
 const renderer=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;renderer.shadowMap.enabled=!q.has('noshadow');renderer.shadowMap.type=T.PCFSoftShadowMap;document.body.append(renderer.domElement);
 const scene=new T.Scene();scene.background=new T.Color(0x0a1220);const camera=new T.PerspectiveCamera(+q.get('fov')||30,2,.1,300);
@@ -19,13 +19,15 @@ const rim=new T.DirectionalLight(0x9fc0ff,1.3);rim.position.set(6,5,-8);scene.ad
 const floor=new T.Mesh(new T.PlaneGeometry(400,400),new T.MeshStandardMaterial({color:0x2f6a35,roughness:.95}));floor.rotation.x=-Math.PI/2;floor.receiveShadow=true;scene.add(floor);
 const grid=new T.GridHelper(400,400,0x4f9f58,0x3b7a42);grid.position.y=.002;scene.add(grid);
 const KITS=[['#f5d21f','#1b3f95'],['#c8102e','#ffffff'],['#1f6fe0','#ffffff'],['#f2f2f0','#12161c'],['#0f8a4f','#ffffff'],['#101418','#e9c34a']];
-const bodies=[];for(let i=0;i<N;i++){const keeper=q.has('gk')&&i===N-1,b=makeBody({id:i*7+3+(+q.get('seed')||0),kit:keeper?'#19b56b':KITS[i%KITS.length][0],trim:keeper?'#10261c':KITS[i%KITS.length][1],number:[10,7,4,9,1,23][i%6],keeper});b.group.position.x=(i-(N-1)/2)*1.05;scene.add(b.group);bodies.push(b)}
+const bodies=[];for(let i=0;i<N;i++){const keeper=q.has('gk')&&i===N-1,ref=q.get('kit')==='ref'||move==='ref'||move==='flag',b=makeBody(ref?{id:i*7+3+(+q.get('seed')||0),kit:'#16181d',trim:'#f2d22e',shorts:'#16181d',socks:'#16181d'}:{id:i*7+3+(+q.get('seed')||0),kit:keeper?'#19b56b':KITS[i%KITS.length][0],trim:keeper?'#10261c':KITS[i%KITS.length][1],number:[10,7,4,9,1,23][i%6],keeper});b.group.position.x=(i-(N-1)/2)*1.05;scene.add(b.group);bodies.push(b)}
+/* what a referee and an assistant carry (the moves `ref` and `flag`) */
+if(move==='flag')for(const b of bodies)b.bones[BONE.handR].add(makeFlag());const cards=move==='ref'?bodies.map(b=>{const c=makeCard();b.bones[BONE.handR].add(c);return c}):null;
 const ball=new T.Mesh(new T.SphereGeometry(.11,20,14),new T.MeshStandardMaterial({color:0xf4f4f0,roughness:.5}));ball.castShadow=true;ball.visible=false;scene.add(ball);
 const hud=document.getElementById('hud');
 function size(){const w=innerWidth,h=innerHeight;renderer.setPixelRatio(Math.min(devicePixelRatio||1,2));renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}addEventListener('resize',size);size();
 const CAMS={front:[0,1.25,8.6,0,.95,0],side:[0,1.2,9,0,.95,0],back:[0,1.3,-8.6,0,.95,0],34:[5.2,1.9,6.6,0,.9,0],top:[0,10,.01,0,0,0],close:[1.1,1.55,2.6,0,1.25,0]};
 const lab=window.__lab={T,BONE,bodies,scene,camera,renderer,ball,time:0,held:false,motion:null,view:(CAMS[q.get('cam')||'front']||CAMS.front).slice(),centre:[0,0,0],
-  cam(c){lab.view=(Array.isArray(c)?c:CAMS[c]||lab.view).slice();draw()},hold(v){lab.held=v!==false},step(dt,n){for(let i=0;i<(n||1);i++)tick(dt,i<(n||1)-1)},draw,move,q};
+  cam(c){lab.view=(Array.isArray(c)?c:CAMS[c]||lab.view).slice();draw()},card(i,k){cards&&cards[i]&&cards[i].userData.show(k)},hold(v){lab.held=v!==false},step(dt,n){for(let i=0;i<(n||1);i++)tick(dt,i<(n||1)-1)},draw,move,q};
 function draw(){const v=lab.view,c=lab.centre;camera.position.set(c[0]+v[0],v[1],c[2]+v[2]);camera.lookAt(c[0]+v[3],v[4],c[2]+v[5]);key.position.set(c[0]-5,9,c[2]+7);key.target.position.set(c[0],0,c[2]);key.target.updateMatrixWorld();renderer.render(scene,camera)}
 function tick(dt,quiet){lab.time+=dt;if(lab.motion)lab.motion(dt,lab.time);if(!quiet)draw()}
 if(!q.has('static')){try{const m=await import('./motion-lab.js');lab.motion=m.setup(lab,move,q)}catch(e){hud.textContent='motion: '+e.message;console.error(e)}}

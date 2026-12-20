@@ -52,6 +52,19 @@ async function main(){
   m=M();const goal=m.ev.find(e=>e.t==='goal');assert.ok(goal);assert.equal(goal.team,run('G.me'));assert.equal(goal.pid,fw.pid);assert.equal(goal.asst,mf.pid);assert.equal(goal.m,23);assert.equal(goal.name,run(`fullName(me().players.find(p=>p.id===${fw.pid}))`));
   assert.deepEqual([home?m.gh:m.ga,home?m.ga:m.gh],[1,0]);assert.equal(m.ps[run('G.me')][fw.pid].g,1);assert.equal(m.ps[run('G.me')][mf.pid].a,1);assert.equal(m.corners[run('G.me')],1);assert.equal(m.shots[run('G.me')],2);assert.ok(Array.isArray(goal.path)&&goal.path.length===2);
   g.cb.onEvent({type:'goal',team:1,pid:null,asst:null,og:mine.players[2].pid,score:[1,1],m:40,fx:-50,fy:0},S([2,2],[1,1],[30,22],[1,0],[70,50]));m=M();assert.deepEqual([home?m.gh:m.ga,home?m.ga:m.gh],[1,1]);assert.equal(m.ev.filter(e=>e.t==='goal')[1].own,true,'an own goal is nobody\'s goal');
+  // ---- the laws: a card, a second yellow and a penalty are the engine's own yellow, red and penmiss
+  { const bad=opp.players[2],st=opp.players[9],xi=()=>M().xi[oppId];assert.equal(xi().length,11);
+    g.cb.onEvent({type:'foul',team:1,pid:bad.pid,on:fw.pid,onTeam:0,m:41,x:10,y:0});g.cb.onEvent({type:'card',team:1,pid:bad.pid,kind:'yel',second:false,m:41});
+    m=M();const y=m.ev.filter(e=>e.t==='yellow');assert.equal(y.length,1);assert.ok(y[0].team===oppId&&y[0].pid===bad.pid&&y[0].m===41&&y[0].played);assert.equal(xi().find(e=>e.pid===bad.pid).yel,1,'counted on his place in the eleven');assert.equal(xi().length,11);
+    assert.equal(m.ev.filter(e=>e.t==='foul').length,0,'a foul has no word in the engine and is not written');
+    g.cb.onEvent({type:'card',team:1,pid:bad.pid,kind:'yel',second:true,m:43});g.cb.onEvent({type:'card',team:1,pid:bad.pid,kind:'red',second:true,m:43});g.cb.onEvent({type:'off',team:1,pid:bad.pid,m:43});
+    m=M();assert.equal(m.ev.filter(e=>e.t==='yellow').length,1,'a second yellow is told as the red it is');const rd=m.ev.filter(e=>e.t==='red');assert.equal(rd.length,1);assert.ok(rd[0].pid===bad.pid&&rd[0].team===oppId&&rd[0].m===43);
+    assert.equal(xi().length,10,'he is out of the eleven');assert.ok(!xi().some(e=>e.pid===bad.pid));assert.ok(run(`club(${JSON.stringify(oppId)}).players.find(p=>p.id===${bad.pid}).susp`)>=1,'and misses the next match');assert.ok(m.mins[oppId][bad.pid]>=0);
+    g.cb.onEvent({type:'penalty',team:1,by:mine.players[3].pid,on:st.pid,m:44});g.cb.onEvent({type:'shot',sub:'save',pen:true,team:1,pid:st.pid,gk:mine.players[0].pid,gkTeam:0,m:44,fx:-41.5,fy:0},S([2,3],[1,2],[30,22],[1,0],[70,50]));
+    m=M();const pm=m.ev.find(e=>e.t==='penmiss');assert.ok(pm&&pm.team===oppId&&pm.pid===st.pid&&pm.how==='save'&&pm.gk===mine.players[0].pid&&pm.played,'a penalty saved');assert.equal(m.ps[run('G.me')][mine.players[0].pid].sv,2);assert.deepEqual([home?m.gh:m.ga,home?m.ga:m.gh],[1,1]);
+    const pg=run(`(()=>{const M=JSON.parse(JSON.stringify(Bstate().live.M)),n=M.gh+M.ga;BselfEvent(M,{type:'goal',team:0,pid:${fw.pid},asst:${mf.pid},pen:true,m:44,fx:41.5,fy:0},null);const e=M.ev[M.ev.length-1];return {t:e.t,xg:e.xg,asst:e.asst==null,pid:e.pid,up:M.gh+M.ga-n}})()`);
+    assert.deepEqual(pg,{t:'pen',xg:.76,asst:true,pid:fw.pid,up:1},'and a penalty scored is the engine\'s pen');
+    const kp=run(`(()=>{const M=JSON.parse(JSON.stringify(Bstate().live.M));BselfEvent(M,{type:'keeper',team:1,pid:${opp.players[5].pid},m:44},null);return M.xi[${JSON.stringify(oppId)}].find(e=>e.pid===${opp.players[5].pid}).slot})()`);assert.equal(kp,'GK','whoever takes the gloves is the eleven\'s keeper') }
   for(let k=2;k<=45;k++)g.cb.onEvent({type:'minute',minute:k,m:k},S([2,2],[1,1],[30+k,22],[1,0],[70+k*2,50+k]));g.cb.onEvent({type:'half',m:45,score:[1,1]});
   m=M();assert.equal(m.m,45);assert.equal(run('Bstate().live.half'),true);assert.ok(m.poss[run('G.me')]>m.poss[oppId]&&Math.abs(m.poss[run('G.me')]+m.poss[oppId]-45)<.01,'possession, a minute at a time');assert.equal(m.done,false);
   assert.equal(run('JSON.parse(localStorage.getItem(BK)).G.beginner.live.M.m'),45,'the match is in the save at the break');
@@ -60,7 +73,7 @@ async function main(){
   // ---- the whistle: the ordinary end of a match
   const r0=run('Bstate().round'),p0=run('[me().P,me().pts]');g.cb.onFull();await wait(30);
   assert.equal(g.disposed,true);assert.ok(!w.document.body.classList.contains('bself-on'));assert.equal(run('!!Bstate().live'),false);assert.equal(run('Bstate().round'),r0+1,'the round was played');assert.deepEqual(run('[me().P,me().pts,me().GF,me().GA]'),[p0[0]+1,p0[1]+3,2,1],'and counted in the table');
-  assert.ok($('.bdialog .bresult'),'the result window');assert.match($('.bdialog .bresult').textContent,new RegExp(run(`fullName(me().players.find(p=>p.id===${fw.pid}))`)),'with who scored');assert.ok($$('.bdialog .bratings li').length>=22,'and the ratings of both sides');
+  assert.ok($('.bdialog .bresult'),'the result window');assert.match($('.bdialog .bresult').textContent,new RegExp(run(`fullName(me().players.find(p=>p.id===${fw.pid}))`)),'with who scored');assert.ok($$('.bdialog .bratings li').length>=21,'and the ratings of both sides');assert.match($('.bdialog .bresult').textContent,/🟥/,'with the red card');
   assert.equal(run(`Bstate().playerStats[${fw.pid}].goals`),2);assert.equal(run(`Bstate().playerStats[${mf.pid}].assists`),1);assert.equal(run('Bstate().played'),1);assert.deepEqual(run('Bstate().last'),{h:pair[0],a:pair[1],gh:home?2:1,ga:home?1:2});
   assert.ok(run(`me().players.find(p=>p.id===${fw.pid}).fit`)<=100);quiet();
   // ---- left in the middle: the engine plays the rest and he watches
@@ -73,6 +86,6 @@ async function main(){
   assert.equal(run('Bstate().live.self'),false);assert.equal(run('document.body.dataset.btab'),'live');assert.match($('.bdialog')?$('.bdialog').textContent:'',/המשחק לא נטען/);quiet();w.eval('BstopBroadcast();for(let i=0;i<200&&Bstate().live;i++)Btick(true)');quiet();
   // ---- a match that is already running is not offered again, nor is the daily challenge
   w.__playFactory=(host,cfg,cb)=>{const x={cfg,cb,dispose(){x.disposed=true}};games.push(x);return x};w.eval('Bplay()');assert.equal(w.eval('BselfButtonHTML()'),'','not while a match is on');w.eval('BstopBroadcast();for(let i=0;i<200&&Bstate().live;i++)Btick(true)');quiet();
-  console.log('beginner play: the way in, the two elevens handed over, goals, saves, corners and possession written into the match, the whistle and the table, a match left in the middle, a game that does not load passed; errors',errors);
+  console.log('beginner play: the way in, the two elevens handed over, goals, saves, corners and possession written into the match, cards, a sending-off and penalties as the engine tells them, the whistle and the table, a match left in the middle, a game that does not load passed; errors',errors);
 }
 main().catch(e=>{console.error(e);process.exit(1)}).finally(()=>w.close());

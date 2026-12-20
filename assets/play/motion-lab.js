@@ -28,7 +28,13 @@ export const SCRIPTS={
   keeper:()=>({v:0,dir:0,act:'keeper',crouch:.7}),
   receive:(t,o)=>({v:o.speed==null?0:o.speed,dir:0,act:'receive'}),
   celebrate:()=>({v:0,dir:0,act:'celebrate'}),
-  glad:()=>({v:0,dir:0,mood:1}),sorry:()=>({v:0,dir:0,mood:-1})};
+  glad:()=>({v:0,dir:0,mood:1}),sorry:()=>({v:0,dir:0,mood:-1}),
+  /* the laws: a man brought down as he runs, a throw-in, a wall that jumps, a referee's arm and an assistant's flag */
+  fall:(t,o)=>({v:(t%3.2)<1.1?(o.speed==null?5.5:o.speed):0,dir:0,act:'fall'}),
+  throwin:()=>({v:0,dir:0,ball:true,kicks:true,throwin:true}),
+  wall:()=>({v:0,dir:0,act:'wall'}),
+  ref:()=>({v:0,dir:0,act:'ref'}),
+  flag:(t,o)=>({v:o.speed==null?0:o.speed,dir:0,face:PI/2,act:'flag'})};
 const sp=(o,d)=>o.speed==null?d:o.speed;
 export function setup(lab,move,q){const n=lab.bodies.length,o={speed:q.has('speed')?+q.get('speed'):null},script=SCRIPTS[move]||SCRIPTS.stand,acc=+q.get('acc')||11;
   const ms=lab.bodies.map(b=>createMotion(b)),ps=lab.bodies.map((b,i)=>({x:0,z:(i-(n-1)/2)*1.4,vx:0,vz:0,face:0}));
@@ -39,9 +45,9 @@ export function setup(lab,move,q){const n=lab.bodies.length,o={speed:q.has('spee
     if(!bs.has&&bs.since>o.every*.55){bs.has=true;s.from=null;bs.w=-1}                 // it is given back to him
     if(bs.has){s.has=true;s.carry=true;
       if(s.kicks&&bs.w<0&&ph>o.every*.55&&bs.id!==Math.floor(t/o.every)+1){bs.id=Math.floor(t/o.every)+1;bs.w=0}
-      if(o.kind==='punt'||o.kind==='throw')s.hold=true;
+      if(o.kind==='punt'||o.kind==='throw')s.hold=true;if(s.throwin)s.over=true;
       if(bs.w>=0){bs.w+=dt;s.kick={id:bs.id,t:bs.w,dur:o.wind,kind:o.kind,power:o.power,yaw:s.yaw+o.turn};
-        if(bs.w>=o.wind){const a=p.face-o.turn,sp=o.kind==='pass'||o.kind==='throw'?14:o.kind==='lob'?13:o.kind==='punt'?20:24;bs.has=false;bs.since=0;s.has=false;s.kick.fire=true;bs.x=p.x+Math.cos(p.face)*.55;bs.z=p.z+Math.sin(p.face)*.55;bs.y=o.kind==='punt'||o.kind==='throw'?.6:.11;bs.vx=Math.cos(a)*sp+p.vx;bs.vz=Math.sin(a)*sp+p.vz;bs.vy=o.kind==='lob'?7:o.kind==='punt'?11:o.kind==='shot'?2.5:0}}}
+        if(bs.w>=o.wind){const a=p.face-o.turn,sp=o.kind==='throwin'?10:o.kind==='pass'||o.kind==='throw'?14:o.kind==='lob'?13:o.kind==='punt'?20:24;bs.has=false;bs.since=0;s.has=false;s.kick.fire=true;bs.x=p.x+Math.cos(p.face)*(o.kind==='throwin'?.3:.55);bs.z=p.z+Math.sin(p.face)*(o.kind==='throwin'?.3:.55);bs.y=o.kind==='throwin'?2.05:o.kind==='punt'||o.kind==='throw'?.6:.11;if(o.kind==='throwin')bs.vy=2.5;bs.vx=Math.cos(a)*sp+p.vx;bs.vz=Math.sin(a)*sp+p.vz;bs.vy=o.kind==='lob'?7:o.kind==='punt'?11:o.kind==='shot'?2.5:0}}}
     else{bs.since+=dt;bs.w+=dt;if(bs.since<.6)s.kick={id:bs.id,t:bs.w,dur:o.wind,kind:o.kind,power:o.power,yaw:s.yaw+o.turn,fire:true};
       bs.vy-=9.81*dt;bs.x+=bs.vx*dt;bs.z+=bs.vz*dt;bs.y+=bs.vy*dt;if(bs.y<.11){bs.y=.11;bs.vy=Math.abs(bs.vy)>1.5?-bs.vy*.5:0;bs.vx*=.985;bs.vz*=.985}}
     lab.after=()=>{const m=ms[0];if(bs.has&&m.ballOn)lab.ball.position.copy(m.ball);else lab.ball.position.set(bs.x,bs.y,bs.z)}};
@@ -51,6 +57,10 @@ export function setup(lab,move,q){const n=lab.bodies.length,o={speed:q.has('spee
   lab.extra=(s,p,i,t,dt)=>{if(!s.act){act0&&act0(s,p,i,t,dt);return}const ev=+q.get('every')||2.4,ph=t%ev;
     if(s.act==='tackle'){const bx=p.x+(+q.get('bx')||.85),bz=p.z+(+q.get('bz')||.25);if(!i){lab.ball.visible=true;lab.ball.position.set(bx,.11,bz)}s.ball={x:bx,y:.11,z:bz};s.look=s.ball;if(ph>1&&ph<1.45)s.tackle={t:ph-1,ok:true,lunge:q.has('lunge')}}
     else if(s.act==='hit'){s.hit=ph>.8&&ph<1.25?ph-.8:-1}
+    else if(s.act==='fall'){const f=t%3.2;s.down=f>1.1&&f<2.6?{t:f-1.1,T:1.5,side:(Math.floor(t/3.2)+i)&1?1:-1}:null}
+    else if(s.act==='wall'){const f=t%2.6;s.wall={t:f>1.2&&f<2.1?f-1.2:-1}}
+    else if(s.act==='ref'){const k=Math.floor(t/1.8)%6,on=(t%1.8)>.25&&(t%1.8)<1.5,G=[{kind:'point',arm:0,lx:1,ly:.12,lz:0},{kind:'point',arm:1,lx:-1,ly:.12,lz:0},{kind:'adv',arm:0},{kind:'point',arm:1,lx:-.5,ly:-.42,lz:.8},{kind:'up',arm:0},{kind:'up',arm:1}][k];s.sig=on?G:null;if(lab.card)lab.card(i,on&&k===5?(i%2?'red':'yel'):null)}
+    else if(s.act==='flag'){const k=Math.floor(t/1.8)%4,on=(t%1.8)>.25&&(t%1.8)<1.5,G=[{kind:'up',arm:1},{kind:'point',arm:1,lx:0,ly:.05,lz:1},{kind:'point',arm:1,lx:-1,ly:.55,lz:0},{kind:'point',arm:1,lx:-1,ly:-.5,lz:0}][k];s.sig=on?G:null}
     else if(s.act==='celebrate'){s.celebrate=Math.max(0,t-.5)}
     else if(s.act==='receive'&&!i){const R=lab.recv||(lab.recv={n:-1,has:false,x:0,z:0,vx:0,vz:0});lab.ball.visible=true;
       if(R.n!==Math.floor(t/ev)){R.n=Math.floor(t/ev);R.has=false;const side=q.has('side')?+q.get('side'):.35;R.x=p.x+9;R.z=p.z+side*9*.12;R.vx=-11;R.vz=-side*11*.12+side*.45}   // a pass along the ground, toward one of his feet
