@@ -6,7 +6,7 @@ function line(scene,points,color=0xe2eade,opacity=1){const g=new T.BufferGeometr
 function tube(scene,a,b,r,material){const av=new T.Vector3(...a),bv=new T.Vector3(...b);const m=new T.Mesh(new T.CylinderGeometry(r,r,av.distanceTo(bv),8),material);m.position.copy(av).add(bv).multiplyScalar(.5);m.quaternion.setFromUnitVectors(up,bv.sub(av).normalize());scene.add(m);return m}
 function canvasTexture(w,h,draw){const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;return t}
 function seeded(seed){return()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296}}
-export function buildWorld(scene,renderer){
+export function buildWorld(scene,renderer,o={}){   /* o.open: no roof slabs and no pylons — a view that builds its own upper stand and lights (the match you play) */
  /* A floodlit evening, which is the art direction of everything else in the game — the crests, the trophy moments,
     the photographed stand behind these terraces. The scene used to be lit as a bright afternoon while the penalty
     view darkened only the sky behind it, so the pitch glowed like noon under a black sky. The light itself is the
@@ -43,9 +43,9 @@ export function buildWorld(scene,renderer){
  const concrete=mat(0x35444c),ledge=mat(0x647078),dark=mat(0x1e303a),rail=mat(0xa5adb0,{metalness:.5});
  // Four terraced stands, all in world space; no background image.
  for(let row=0;row<16;row++){const d=42+row*1.23,y=1.4+row*.69;for(const z of [-d,d])box(scene,126,.75,1.3,0,y,z,concrete);for(const x of [-60-row*1.23,60+row*1.23])box(scene,1.3,.75,82,x,y,0,concrete)}
- for(const z of [-62.5,62.5]){box(scene,133,2.5,1,0,13.3,z,dark);box(scene,133,.25,22,0,17,z>0?57:-57,dark);for(let x=-64;x<=64;x+=16){tube(scene,[x,0,z],[x,17,z],.18,rail);tube(scene,[x,17,z],[x,17,z>0?45:-45],.11,rail)}}
- for(const x of [-81,81]){box(scene,1,2.5,84,x,13.3,0,dark);box(scene,20,.25,84,x>0?76:-76,17,0,dark)}
- for(const sx of [-1,1])for(const sz of [-1,1]){for(let row=0;row<16;row++){const corner=box(scene,12,.75,1.5,sx*(59+row*.87),1.4+row*.69,sz*(41+row*.87),concrete);corner.rotation.y=-sx*sz*Math.PI/4;}box(scene,22,.25,22,sx*72,17,sz*54,dark);}
+ if(!o.open){for(const z of [-62.5,62.5]){box(scene,133,2.5,1,0,13.3,z,dark);box(scene,133,.25,22,0,17,z>0?57:-57,dark);for(let x=-64;x<=64;x+=16){tube(scene,[x,0,z],[x,17,z],.18,rail);tube(scene,[x,17,z],[x,17,z>0?45:-45],.11,rail)}}
+ for(const x of [-81,81]){box(scene,1,2.5,84,x,13.3,0,dark);box(scene,20,.25,84,x>0?76:-76,17,0,dark)}}
+ for(const sx of [-1,1])for(const sz of [-1,1]){for(let row=0;row<16;row++){const corner=box(scene,12,.75,1.5,sx*(59+row*.87),1.4+row*.69,sz*(41+row*.87),concrete);corner.rotation.y=-sx*sz*Math.PI/4;}if(!o.open)box(scene,22,.25,22,sx*72,17,sz*54,dark);}
  /* Instanced crowd: two batched meshes for thousands of spectators. Density is the whole thing — at 0.84 metres
     apart a spectator is an object you can count, and a grid of countable objects behind a goal reads as a field
     of cones however well each one is shaped. Shoulder to shoulder (about half a metre, which is what a seat
@@ -175,12 +175,12 @@ export function buildWorld(scene,renderer){
     eye a stadium is floodlit rather than merely dark. One small texture, four quads, no post-processing. */
  const halo=canvasTexture(128,128,(c,w,h)=>{const g=c.createRadialGradient(w/2,h/2,0,w/2,h/2,w/2);g.addColorStop(0,'rgba(255,246,219,.95)');g.addColorStop(.35,'rgba(255,240,200,.35)');g.addColorStop(1,'rgba(255,236,190,0)');c.fillStyle=g;c.fillRect(0,0,w,h)});
  const halomat=new T.SpriteMaterial({map:halo,blending:T.AdditiveBlending,depthWrite:false,fog:false,transparent:true});
- for(const x of [-59,59])for(const z of [-40,40]){tube(scene,[x,0,z],[x,25,z],.18,rail);const bank=box(scene,5,1.6,.5,x,25,z,dark);for(let n=0;n<6;n++)box(scene,.6,.55,.12,x-2+n*.8,25.1,z+(z>0?-.3:.3),new T.MeshBasicMaterial({color:0xfff1cc}));
+ if(!o.open)for(const x of [-59,59])for(const z of [-40,40]){tube(scene,[x,0,z],[x,25,z],.18,rail);const bank=box(scene,5,1.6,.5,x,25,z,dark);for(let n=0;n<6;n++)box(scene,.6,.55,.12,x-2+n*.8,25.1,z+(z>0?-.3:.3),new T.MeshBasicMaterial({color:0xfff1cc}));
   const sp=new T.Sprite(halomat);sp.position.set(x,25.1,z+(z>0?-.6:.6));sp.scale.set(16,11,1);sp.renderOrder=2;scene.add(sp)}
  /* A photographed night stand stands behind the terraces: the instanced spectators in front of it keep the motion,
     the picture gives the depth that rows of cylinders never will. It is one texture on four planes, and if the file
     is missing nothing waits for it — the stadium is simply as dark as it was. */
- try{
+ if(!o.open)try{
   const tex=new T.TextureLoader().load('assets/stand-crowd.webp');
   tex.colorSpace=T.SRGBColorSpace!==undefined?T.SRGBColorSpace:tex.colorSpace;
   const far=new T.MeshBasicMaterial({map:tex,fog:false});

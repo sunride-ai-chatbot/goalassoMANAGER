@@ -15,7 +15,7 @@ import {makeBall} from '../demo3d/actors.js';
 import {makeBody,makeFlag,makeCard,BONE,loadMan} from './body.js';
 import {createMotion,drive,driveRef,driveGone} from './motion.js';
 import {MASTS,createShadows,groundMaterial,createPost,noiseTexture} from './look.js';
-import {buildCrowd} from './arena.js';
+import {buildCrowd,buildStands} from './arena.js';
 
 const LAMP=1.5;                                 // how bright one bank of lamps is on a man (the ground has its own measure, in look.js)
 /* the men's own surface is a file (body.js, loadMan); whoever makes this view waits for it, and gets the lofted body if it does not come */
@@ -68,7 +68,7 @@ export function createView3D(stage,teams,opts={}){
   /* The stand on the camera's side begins eight metres from the touchline, which leaves no room for a camera that sees that
      touchline and is far enough to see a move. So this view draws the stadium without it: everything past the near boards is cut. */
   const cut=new T.Plane(new T.Vector3(0,0,-1),36.6);
-  const scene=new T.Scene(),camera=new T.PerspectiveCamera(CAM.fov,2,.5,360),target=new T.Vector3(0,0,0),world=buildWorld(scene,renderer),ball=makeBall(scene);
+  const scene=new T.Scene(),camera=new T.PerspectiveCamera(CAM.fov,2,.5,360),target=new T.Vector3(0,0,0),world=buildWorld(scene,renderer,{open:true}),ball=makeBall(scene);
   try{world.crowd.dress(teams[0].kit,teams[1].kit)}catch(e){}
   /* this view's light is measured (a float buffer and a film curve, look.js): what was drawn bright to survive the old curve is too bright in it */
   { const cp=world.crowd.parts;if(cp){cp.bodies.material.color.setScalar(.72);cp.smoke.material.color.setScalar(.34);for(const f of cp.flares)f.material.opacity=.5} }
@@ -78,7 +78,8 @@ export function createView3D(stage,teams,opts={}){
   for(const m of MASTS){const l=new T.PointLight(0xf3f6ff,LAMP,0,0);l.position.set(m[0],m[1],m[2]);scene.add(l)}
   const shadows=createShadows(renderer),post=opts.noFx?null:createPost(renderer),dressed=dressPitch(scene,world,cut,shadows.uniforms),stars=starShadows(scene,28),dummy=new T.Object3D();
   /* the people in the stands are this view's own (arena.js): drawn figures in place of the world's flat cut-outs */
-  const crowd=(()=>{try{const c=buildCrowd(scene,world,{cutZ:cut.constant,a:teams[0].kit,b:teams[1].kit,film:shadows.uniforms.uFilm});if(c){const cp=world.crowd.parts;cp.bodies.visible=cp.heads.visible=false}return c}catch(e){return null}})();
+  const stands=(()=>{try{return buildStands(scene,{cut,masts:MASTS,film:shadows.uniforms.uFilm,a:teams[0].kit,b:teams[1].kit})}catch(e){return null}})();
+  const crowd=(()=>{try{const c=buildCrowd(scene,world,{cutZ:cut.constant,more:stands?stands.people:[],a:teams[0].kit,b:teams[1].kit,film:shadows.uniforms.uFilm});if(c){const cp=world.crowd.parts;cp.bodies.visible=cp.heads.visible=false}return c}catch(e){return null}})();
   /* what throws a shadow besides the men: the ball and the frames of the two goals */
   const ballSh=new T.Mesh(new T.SphereGeometry(BR,12,8),shadows.material);shadows.scene.add(ballSh);
   { const pg=new T.CylinderGeometry(.065,.065,2.44,6),cg=new T.CylinderGeometry(.065,.065,7.32,6);for(const e of [-1,1]){for(const z of [-3.66,3.66]){const m=new T.Mesh(pg,shadows.material);m.position.set(e*52.5,1.22,z);shadows.scene.add(m)}const c=new T.Mesh(cg,shadows.material);c.rotation.x=Math.PI/2;c.position.set(e*52.5,2.44,0);shadows.scene.add(c)} }
@@ -150,6 +151,7 @@ export function createView3D(stage,teams,opts={}){
     if(netT>=0){netT+=dt;if(netT>3)netT=-1}for(let i=0;i<2;i++)animateNet(world.goals[i],i===netI?netT:-1,netZ);
     if(world.crowd){world.crowd.time=time;world.crowd.decay(dt)}
     if(world.adtex)world.adtex.offset.x=(time*.011)%1;
+    if(stands&&S.score)stands.score(S.score[0],S.score[1],teams[0].kit,teams[1].kit,Math.min(90,Math.floor((S.clock||0)/60))+"'");
     /* The camera: low over the near touchline. It looks a little ahead of the ball, toward the goal the side that has it is
        attacking, and it turns a few degrees as the ball goes toward either end, as a camera on a gantry would. */
     const own=b.owner?b.owner.team:b.lastTeam,wantLead=(own===0?1:own===1?-1:0)*CAM.lead;lead+=(wantLead-lead)*Math.min(1,dt*.9);

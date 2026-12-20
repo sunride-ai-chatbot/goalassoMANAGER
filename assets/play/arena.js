@@ -49,7 +49,7 @@ export function crowdAtlas(){const cv=document.createElement('canvas');cv.width=
 const COATS=[0x15171c,0x1c2330,0x232a36,0x2f3237,0x3b3f45,0x4a4034,0x3a2a22,0x283626,0x45262a,0x1f2f45,0x55585c,0x6b6558,0x8a8880,0xb9b4a8],SKINS=[0xe8bd9c,0xd9a680,0xc48e66,0x9c6b48,0x6f4a32,0x4c3323];
 const hash=n=>{let h=(Math.imul((n|0)+0x9e3779b9,2654435761)>>>0);h^=h>>>15;h=Math.imul(h,2246822519)>>>0;h^=h>>>13;return (h>>>0)/4294967296};
 export function buildCrowd(scene,world,opts={}){
-  const people=(world.crowd.parts&&world.crowd.parts.people||[]).filter(p=>p[2]<(opts.cutZ==null?1e9:opts.cutZ)),n=people.length;if(!n)return null;
+  const people=(world.crowd.parts&&world.crowd.parts.people||[]).concat(opts.more||[]).filter(p=>p[2]<(opts.cutZ==null?1e9:opts.cutZ)),n=people.length;if(!n)return null;
   const tex=new T.CanvasTexture(crowdAtlas());tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=4;tex.generateMipmaps=true;tex.minFilter=T.LinearMipmapLinearFilter;
   const geo=new T.PlaneGeometry(.86,1.15),tint=new Float32Array(n*3),skin=new Float32Array(n*3),info=new Float32Array(n*4),d=new T.Object3D(),c=new T.Color();
   const u={uMap:{value:tex},uTime:world.crowd.uniforms.uTime,uCheer:world.crowd.uniforms.uCheer,uSide:{value:0},uLight:{value:1},uFilm:opts.film||{value:0},uFogC:{value:new T.Color(scene.fog?scene.fog.color:0x0a111c)},uFog:{value:new T.Vector2(scene.fog?scene.fog.near:95,scene.fog?scene.fog.far:240)}};
@@ -77,7 +77,7 @@ void main(){vec4 t=texture2D(uMap,vUv);if(t.a<.42)discard;
      the front rows stand in the pitch's light and the back rows in the roof's shade. */
   const lift=k=>{const L=k.r*.3+k.g*.59+k.b*.11;if(L<.05){const t=(.05-L)*6;k.setRGB(k.r+(.2-k.r)*t,k.g+(.22-k.g)*t,k.b+(.27-k.b)*t)}return k};
   function dress(a,b){const A=a?lift(new T.Color(a)):null,B=b?lift(new T.Color(b)):null;
-    people.forEach(([x,y,z,rot,ult],i)=>{const r=hash(i*3+2),r2=hash(i*17+9),club=x<0?A:B,row=Math.min(1,Math.max(0,(y-2.2)/12.5)),light=(1.05-.5*row)*(.8+.4*hash(i*5+3));
+    people.forEach(([x,y,z,rot,ult],i)=>{const r=hash(i*3+2),r2=hash(i*17+9),club=x<0?A:B,row=Math.min(1,Math.max(0,(y-2.2)/12.5)),light=(y>15?.50-.012*(y-15):1.05-.5*row)*(.8+.4*hash(i*5+3));   /* (the upper stand is under the roof: it has the pitch's glow and little else) */
       if(club&&r<(ult?.84:.36))c.copy(club).multiplyScalar(.5+.5*r2);else c.setHex(COATS[Math.floor(r2*COATS.length)]).multiplyScalar(.85+.5*r);
       c.multiplyScalar(light);tint[i*3]=c.r;tint[i*3+1]=c.g;tint[i*3+2]=c.b;
       c.setHex(SKINS[Math.floor(hash(i*11+7)*SKINS.length)]).multiplyScalar(light*.82);skin[i*3]=c.r;skin[i*3+1]=c.g;skin[i*3+2]=c.b});
@@ -92,3 +92,65 @@ void main(){float slot=floor(uTime*12.+aSeed*97.),h=fract(sin(slot*12.9898+aSeed
   for(let k=0;k<NF;k++){const p=people[Math.floor(hash(k*31+4)*n)];d.position.set(p[0],p[1]+.95,p[2]);d.rotation.set(0,0,0);d.scale.set(1,1,1);d.updateMatrix();fl.setMatrixAt(k,d.matrix);seed[k]=hash(k*53+8)}
   fgeo.setAttribute('aSeed',new T.InstancedBufferAttribute(seed,1));scene.add(fl);
   return {mesh,flashes:fl,dress,count:n,cheer(side){u.uSide.value=side||0},dispose(){geo.dispose();mat.dispose();tex.dispose();fgeo.dispose();fm.dispose()}}}
+
+/* ---- what is above the first stand -----------------------------------------------------------------------------------------
+   The world's terraces end at sixteen rows under a thin slab, with a lamp on a pole at each corner: a ground of four thousand.
+   Seen from the pitch — the scorer's camera, the penalty's — the sky began where a televised ground has a second stand and a
+   roof with the lamps in it. So this view builds them: a second tier set back over the first (its people are handed to
+   buildCrowd), a roof that leans out over it with a line of light along its edge and a bank of lamps where each mast's light
+   comes from, and a sky that is not one colour: a dome that is darkest overhead and has the glow of a town along its rim. */
+function merged(list,material){const P=[],N=[],I=[],m=new T.Matrix4(),q=new T.Quaternion(),e=new T.Euler(),v=new T.Vector3(),one=new T.Vector3(1,1,1);
+  for(const [w,h,d,x,y,z,ry=0,rx=0] of list){const g=new T.BoxGeometry(w,h,d),o=P.length/3;e.set(rx,ry,0,'YXZ');m.compose(v.set(x,y,z),q.setFromEuler(e),one);g.applyMatrix4(m);P.push(...g.attributes.position.array);N.push(...g.attributes.normal.array);for(const i of g.index.array)I.push(i+o);g.dispose()}
+  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(P,3));g.setAttribute('normal',new T.Float32BufferAttribute(N,3));g.setIndex(I);return new T.Mesh(g,material)}
+export const TIER2={rows:12,y0:16.3,dy:.80,d0:61.4,dd:1.16,step:.52};
+export function buildStands(scene,opts={}){const cut=opts.cut?[opts.cut]:null,std=(color,more)=>new T.MeshStandardMaterial({color,roughness:.92,clippingPlanes:cut,...more});
+  const conc=std(0x26313b),dark=std(0x0d131b),roofM=std(0x0b1016,{emissive:0x0c1a14,emissiveIntensity:.5}),steel=std(0x4a535c,{metalness:.4,roughness:.6}),R=TIER2,rows=[],walls=[],roof=[],trus=[],people=[];
+  const topY=R.y0+R.rows*R.dy,backD=R.d0+R.rows*R.dd;                       /* the top of the second stand and how far back it goes */
+  for(let r=0;r<R.rows;r++){const d=R.d0+r*R.dd,y=R.y0+r*R.dy;rows.push([128,.85,R.dd+.1,0,y,-d]);for(const s of [-1,1])rows.push([R.dd+.1,.85,86,s*(d+18),y,0])}
+  /* its front wall over the last rows of the first stand, the wall behind it, and what closes the corners */
+  walls.push([130,2.6,.5,0,R.y0-1.2,-(R.d0-.9)],[132,topY-12,1,0,(topY+12)/2+1,-(backD+.6)]);
+  for(const s of [-1,1]){walls.push([.5,2.6,88,s*(R.d0+18-.9),R.y0-1.2,0],[1,topY-12,90,s*(backD+18.6),(topY+12)/2+1,0]);walls.push([30,topY+2,3,s*(72+10),(topY+2)/2,-(54+12),s*Math.PI/4])}
+  /* (each far corner is closed by a wall, and the wall carries the ground's big screen) */
+  /* the roof leans out from the back wall to over the front of the second stand */
+  const lead=R.d0-9,rise=4.2,span=backD+1-lead,tilt=Math.atan2(rise,span),rl=Math.hypot(rise,span),ry=topY+2.2+rise/2;
+  roof.push([134,.45,rl,0,ry,-(lead+span/2),0,-tilt]);for(const s of [-1,1])roof.push([rl,.45,92,s*(lead+18+span/2),ry,0,0,0]);
+  for(let x=-60;x<=60;x+=15){trus.push([.35,.9,rl,x,ry-.6,-(lead+span/2),0,-tilt]);trus.push([.4,topY+2.2-12,.4,x,(topY+2.2+12)/2,-(backD+.2)])}
+  const meshes=[merged(rows,conc),merged(walls,dark),merged(roof,roofM),merged(trus,steel)];
+  /* (the two end roofs are level slabs turned to the pitch: tilt them about their own long axis) */
+  { const g=meshes[2].geometry,p=g.attributes.position;for(let i=0;i<p.count;i++){const x=p.getX(i);if(Math.abs(x)>lead+17){const s=Math.sign(x),t=(Math.abs(x)-(lead+18))/span;p.setY(i,p.getY(i)+(t-.5)*rise*-1)}}p.needsUpdate=true;g.computeVertexNormals() }
+  for(const m of meshes)scene.add(m);
+  /* the line of light along the roof's edge, and the lamps: brighter than white, so the camera's response makes them glare */
+  const glow=new T.MeshBasicMaterial({color:new T.Color(5.5,5.8,6.4),clippingPlanes:cut,fog:false}),edge=[[130,.3,.5,0,ry+rise/2-.5,-(lead+.4)]];for(const s of [-1,1])edge.push([.5,.3,88,s*(lead+18+.4),ry+rise/2-.5,0]);
+  const lamps=[];for(const [mx,,mz] of (opts.masts||[])){if(mz>0&&cut)continue;const sx=Math.sign(mx);for(let i=0;i<7;i++)for(let j=0;j<3;j++)lamps.push([1.1,.75,.3,sx*(lead+14)-sx*i*1.5,ry+rise/2+1.2+j*1.05,-(lead+6)+i*1.5*0-.0,sx*Math.PI/4])}
+  const strip=merged(edge,glow),lampM=merged(lamps,new T.MeshBasicMaterial({color:new T.Color(9,9.4,10),clippingPlanes:cut,fog:false}));scene.add(strip,lampM);
+  /* a halo round each bank, which is what a lamp looks like to a lens */
+  const hc=document.createElement('canvas');hc.width=hc.height=128;{const c=hc.getContext('2d'),g=c.createRadialGradient(64,64,0,64,64,64);g.addColorStop(0,'rgba(255,250,235,1)');g.addColorStop(.18,'rgba(255,246,225,.5)');g.addColorStop(.5,'rgba(255,240,210,.12)');g.addColorStop(1,'rgba(255,236,200,0)');c.fillStyle=g;c.fillRect(0,0,128,128)}
+  const ht=new T.CanvasTexture(hc),hm=new T.SpriteMaterial({map:ht,blending:T.AdditiveBlending,depthWrite:false,transparent:true,fog:false,opacity:.85}),halos=[];
+  for(const [mx,,mz] of (opts.masts||[])){if(mz>0&&cut)continue;const sx=Math.sign(mx),sp=new T.Sprite(hm);sp.position.set(sx*(lead+14)-sx*4.5,ry+rise/2+2.2,-(lead+6));sp.scale.set(34,22,1);sp.renderOrder=2;scene.add(sp);halos.push(sp)}
+  /* the people of the second stand: the same places a row apart as below, for buildCrowd */
+  let seed=9173;const rnd=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};
+  for(let r=0;r<R.rows;r++){const d=R.d0+r*R.dd,y=R.y0+r*R.dy+.83;
+    for(let c=0;c<240;c++){if(c%60<3||rnd()<.06)continue;people.push([(c-120)*R.step+(rnd()-.5)*.14,y,-d+(rnd()-.5)*.14,0,0])}
+    for(const s of [-1,1])for(let c=0;c<160;c++){if(c%53<3||rnd()<.06)continue;people.push([s*(d+18)+(rnd()-.5)*.14,y,(c-80)*R.step+(rnd()-.5)*.14,s>0?-Math.PI/2:Math.PI/2,0])}}
+  /* the sky */
+  const sky=new T.Mesh(new T.SphereGeometry(330,32,16),new T.ShaderMaterial({side:T.BackSide,depthWrite:false,fog:false,toneMapped:false,uniforms:{uFilm:opts.film||{value:0}},
+    vertexShader:'varying vec3 vD;void main(){vD=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader:`uniform float uFilm;varying vec3 vD;float h(vec3 p){return fract(sin(dot(p,vec3(12.9898,78.233,37.719)))*43758.5453);}
+void main(){vec3 d=normalize(vD);float e=clamp(d.y,0.,1.);vec3 c=mix(vec3(.030,.040,.075),vec3(.006,.010,.022),pow(e,.45));
+  c+=vec3(.060,.045,.050)*pow(1.-e,7.);                                              /* the glow of a town along the rim */
+  vec3 q=d*230.,g=floor(q);float s=h(g);c+=vec3(.9,.95,1.)*step(.9975,s)*smoothstep(.16,.5,e)*(.25+.75*h(g+3.))*.6*smoothstep(.22,.04,length(fract(q)-.5));   /* a few stars, where the lamps leave any */
+  if(uFilm>.5)c=clamp((c*(2.51*c+.03))/(c*(2.43*c+.59)+.14),0.,1.);
+  gl_FragColor=vec4(c,1.);
+  #include <colorspace_fragment>
+}`}));sky.renderOrder=-10;sky.frustumCulled=false;scene.add(sky);scene.background=null;
+  /* the screens: the two sides' colours and the score, as every ground shows them; drawn again when the score changes */
+  const sc=document.createElement('canvas');sc.width=512;sc.height=256;const st=new T.CanvasTexture(sc);st.colorSpace=T.SRGBColorSpace;st.anisotropy=4;
+  const screenM=new T.MeshBasicMaterial({map:st,clippingPlanes:cut,fog:false,color:new T.Color(1.7,1.7,1.7)}),screens=[];
+  for(const s of [-1,1]){const m=new T.Mesh(new T.PlaneGeometry(17,8.5),screenM);m.position.set(s*(72+10)-s*1.75,R.y0+4.6,-(54+12)+1.75);m.rotation.y=-s*Math.PI/4;scene.add(m);screens.push(m)}
+  let shown='';
+  function score(a,b,ka,kb,clock){const key=a+':'+b+':'+clock;if(key===shown)return;shown=key;const c=sc.getContext('2d');c.fillStyle='#05080d';c.fillRect(0,0,512,256);
+    c.fillStyle=ka||'#2b6fe0';c.fillRect(28,52,150,150);c.fillStyle=kb||'#d8263a';c.fillRect(334,52,150,150);c.strokeStyle='rgba(255,255,255,.5)';c.lineWidth=4;c.strokeRect(28,52,150,150);c.strokeRect(334,52,150,150);
+    c.fillStyle='#fff';c.font='900 120px Arial, sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillText(String(a),103,132);c.fillText(String(b),409,132);c.fillStyle='#9fe7c6';c.font='700 54px Arial, sans-serif';c.fillText(clock||'',256,128);
+    st.needsUpdate=true}
+  score(0,0,opts.a,opts.b,"0'");
+  return {people,meshes,sky,score,dispose(){for(const m of meshes.concat([strip,lampM,sky])){m.geometry.dispose();m.material.dispose()}ht.dispose();hm.dispose();st.dispose();screenM.dispose();for(const m of screens)m.geometry.dispose()}}}
