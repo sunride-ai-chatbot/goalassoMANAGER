@@ -154,3 +154,46 @@ void main(){vec3 d=normalize(vD);float e=clamp(d.y,0.,1.);vec3 c=mix(vec3(.030,.
     st.needsUpdate=true}
   score(0,0,opts.a,opts.b,"0'");
   return {people,meshes,sky,score,dispose(){for(const m of meshes.concat([strip,lampM,sky])){m.geometry.dispose();m.material.dispose()}ht.dispose();hm.dispose();st.dispose();screenM.dispose();for(const m of screens)m.geometry.dispose()}}}
+
+/* ---- the ball ---------------------------------------------------------------------------------------------------------------
+   The world's ball is a sphere with rows of five-sided dots printed round it like a globe's map, squeezed at the poles. A
+   football is thirty-two panels: twelve black with five sides, twenty white with six, and that pattern is what the eye reads
+   as "a football" at the eight pixels a ball is in play. It is computed, not drawn: a point of the ball belongs to the panel
+   whose flat face would be nearest above it, and where two panels are as near as each other there is a seam. */
+export function ballMaterial(){const f=(1+Math.sqrt(5))/2,V=[],F=[];
+  for(const a of [-1,1])for(const b of [-f,f]){V.push(new T.Vector3(0,a,b).normalize(),new T.Vector3(a,b,0).normalize(),new T.Vector3(b,0,a).normalize())}
+  for(let i=0;i<12;i++)for(let j=i+1;j<12;j++)for(let k=j+1;k<12;k++){const d=V[i].distanceTo(V[j]),e=V[j].distanceTo(V[k]),g=V[i].distanceTo(V[k]);if(Math.abs(d-1.0515)<.01&&Math.abs(e-1.0515)<.01&&Math.abs(g-1.0515)<.01)F.push(new T.Vector3().add(V[i]).add(V[j]).add(V[k]).normalize())}
+  const m=new T.MeshStandardMaterial({roughness:.42,metalness:0,envMapIntensity:1.1}),u={uBV:{value:V},uBF:{value:F}};
+  m.onBeforeCompile=sh=>{Object.assign(sh.uniforms,u);sh.vertexShader='varying vec3 vBall;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n vBall=normalize(position);');
+    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform vec3 uBV[12];uniform vec3 uBF[20];varying vec3 vBall;').replace('#include <color_fragment>',`#include <color_fragment>
+ {vec3 n=normalize(vBall);float best=-1.,next=-1.,pent=0.;
+  for(int i=0;i<12;i++){float d=dot(n,uBV[i])/.9393;if(d>best){next=best;best=d;pent=1.;}else if(d>next)next=d;}
+  for(int i=0;i<20;i++){float d=dot(n,uBF[i])/.9149;if(d>best){next=best;best=d;pent=0.;}else if(d>next)next=d;}
+  float w=max(fwidth(best-next),.002),seam=1.-smoothstep(.006,.006+w*1.5,best-next);
+  diffuseColor.rgb=mix(mix(vec3(.93,.93,.90),vec3(.035,.04,.05),pent),vec3(.16,.17,.18),seam*.85);}`)};
+  m.customProgramCacheKey=()=>'play-ball-1';return m}
+
+/* ---- the nets ---------------------------------------------------------------------------------------------------------------
+   The world's net is line segments: every thread one pixel wide whatever its distance, so from the gantry it is a grey fog
+   in front of the keeper and from the penalty spot a wire cage. A net is cord a few millimetres thick knotted every twelve
+   centimetres: here it is a surface with that mesh as its texture, which thins out with distance as a net does, hangs from
+   the bar to the stanchions, and takes the ball: where a shot lands it bulges and shivers. */
+export function buildNets(scene,world,opts={}){const cut=opts.cut?[opts.cut]:null,cv=document.createElement('canvas');cv.width=cv.height=64;const c=cv.getContext('2d');c.clearRect(0,0,64,64);c.strokeStyle='rgba(255,255,255,1)';c.lineWidth=5;c.strokeRect(0,0,64,64);
+  const tex=new T.CanvasTexture(cv);tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.anisotropy=8;tex.colorSpace=T.SRGBColorSpace;
+  const mat=new T.MeshBasicMaterial({map:tex,color:0xcfd6d2,transparent:true,opacity:.62,side:T.DoubleSide,depthWrite:false,clippingPlanes:cut,fog:true}),W=3.66,H=2.44,D=2.1,HB=1.9,CELL=.12,nets=[];
+  for(const g of world.goals){if(g.net)g.net.visible=false;const P=[],U=[],I=[],e=Math.sign(g.group.position.x)||1;
+    /* a sheet between four corners, a (bottom or front) to b along u, c to d: cut into squares so that it can move */
+    const sheet=(a,b,c2,d,nu,nv)=>{const o=P.length/3;for(let j=0;j<=nv;j++)for(let i=0;i<=nu;i++){const s=i/nu,t=j/nv,x=(a[0]*(1-s)+b[0]*s)*(1-t)+(c2[0]*(1-s)+d[0]*s)*t,y=(a[1]*(1-s)+b[1]*s)*(1-t)+(c2[1]*(1-s)+d[1]*s)*t,z=(a[2]*(1-s)+b[2]*s)*(1-t)+(c2[2]*(1-s)+d[2]*s)*t;P.push(x,y,z);
+        const lu=Math.hypot(b[0]-a[0],b[1]-a[1],b[2]-a[2]),lv=Math.hypot(c2[0]-a[0],c2[1]-a[1],c2[2]-a[2]);U.push(s*lu/CELL,t*lv/CELL)}
+      for(let j=0;j<nv;j++)for(let i=0;i<nu;i++){const k=o+j*(nu+1)+i;I.push(k,k+1,k+nu+1,k+1,k+nu+2,k+nu+1)}};
+    sheet([D,0,-W],[D,0,W],[D,HB,-W],[D,HB,W],24,8);                                   /* the back */
+    sheet([D,HB,-W],[D,HB,W],[0,H,-W],[0,H,W],24,7);                                   /* the roof, from the stanchions up to the bar */
+    for(const z of [-W,W]){sheet([0,0,z],[D,0,z],[0,H,z],[D,HB,z],7,8)}               /* the two sides */
+    const geo=new T.BufferGeometry(),pos=new T.Float32BufferAttribute(P,3);geo.setAttribute('position',pos);geo.setAttribute('uv',new T.Float32BufferAttribute(U,2));geo.setIndex(I);
+    const mesh=new T.Mesh(geo,mat);mesh.position.x=g.group.position.x;mesh.scale.x=e;mesh.renderOrder=4;mesh.frustumCulled=false;scene.add(mesh);nets.push({mesh,pos,base:Float32Array.from(P),t:-1,z:0,y:1})}
+  return {nets,hit(i,z,y){const n=nets[i];if(n){n.t=0;n.z=z||0;n.y=y==null?1:y}},
+    update(dt){for(const n of nets){if(n.t<0)continue;n.t+=dt;const a=n.pos.array,b=n.base,T2=n.t,done=T2>3.2;
+        for(let k=0;k<a.length;k+=3){const x=b[k],y=b[k+1],z=b[k+2],back=x/D,r=Math.hypot(z-n.z,(y-n.y)*1.3),amp=done?0:Math.exp(-r*.75)*Math.exp(-T2*1.7)*(.55+.45*Math.cos(T2*15.-r*2.4))*.62*back;
+          a[k]=x+amp;a[k+1]=y-amp*.18*(y/H)}
+        n.pos.needsUpdate=true;if(done)n.t=-1}},
+    dispose(){for(const n of nets)n.mesh.geometry.dispose();mat.dispose();tex.dispose()}}}
