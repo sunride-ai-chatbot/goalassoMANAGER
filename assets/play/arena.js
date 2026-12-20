@@ -49,7 +49,8 @@ export function crowdAtlas(){const cv=document.createElement('canvas');cv.width=
 const COATS=[0x15171c,0x1c2330,0x232a36,0x2f3237,0x3b3f45,0x4a4034,0x3a2a22,0x283626,0x45262a,0x1f2f45,0x55585c,0x6b6558,0x8a8880,0xb9b4a8],SKINS=[0xe8bd9c,0xd9a680,0xc48e66,0x9c6b48,0x6f4a32,0x4c3323];
 const hash=n=>{let h=(Math.imul((n|0)+0x9e3779b9,2654435761)>>>0);h^=h>>>15;h=Math.imul(h,2246822519)>>>0;h^=h>>>13;return (h>>>0)/4294967296};
 export function buildCrowd(scene,world,opts={}){
-  const people=(world.crowd.parts&&world.crowd.parts.people||[]).concat(opts.more||[]).filter(p=>p[2]<(opts.cutZ==null?1e9:opts.cutZ)),n=people.length;if(!n)return null;
+  /* (the world's own corners are a block twelve metres wide set at forty-five degrees, with a wedge of bare steps either side of it: its people are left out here and the corners are built again, below) */
+  const people=(world.crowd.parts&&world.crowd.parts.people||[]).filter(p=>Math.abs(Math.sin(2*p[3]))<.5).concat(opts.more||[]).filter(p=>p[2]<(opts.cutZ==null?1e9:opts.cutZ)),n=people.length;if(!n)return null;
   const tex=new T.CanvasTexture(crowdAtlas());tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=4;tex.generateMipmaps=true;tex.minFilter=T.LinearMipmapLinearFilter;
   const geo=new T.PlaneGeometry(.86,1.15),tint=new Float32Array(n*3),skin=new Float32Array(n*3),info=new Float32Array(n*4),d=new T.Object3D(),c=new T.Color();
   const u={uMap:{value:tex},uTime:world.crowd.uniforms.uTime,uCheer:world.crowd.uniforms.uCheer,uSide:{value:0},uLight:{value:1},uFilm:opts.film||{value:0},uFogC:{value:new T.Color(scene.fog?scene.fog.color:0x0a111c)},uFog:{value:new T.Vector2(scene.fog?scene.fog.near:95,scene.fog?scene.fog.far:240)}};
@@ -107,6 +108,13 @@ export function buildStands(scene,opts={}){const cut=opts.cut?[opts.cut]:null,st
   const conc=std(0x26313b),dark=std(0x0d131b),roofM=std(0x0b1016,{emissive:0x0c1a14,emissiveIntensity:.5}),steel=std(0x4a535c,{metalness:.4,roughness:.6}),R=TIER2,rows=[],walls=[],roof=[],trus=[],people=[];
   const topY=R.y0+R.rows*R.dy,backD=R.d0+R.rows*R.dd;                       /* the top of the second stand and how far back it goes */
   for(let r=0;r<R.rows;r++){const d=R.d0+r*R.dd,y=R.y0+r*R.dy;rows.push([128,.85,R.dd+.1,0,y,-d]);for(const s of [-1,1])rows.push([R.dd+.1,.85,86,s*(d+18),y,0])}
+  /* The corners of the first stand. A row of the far stand ends at x 63 and a row of an end stand at z -41, further apart the
+     higher the row: each row is carried round from the one to the other, so the ground is a bowl and not four stands with
+     a staircase between them. (Only the two far corners: the near ones are on the camera's side of the cut.) */
+  { let sd=77;const rnd=()=>{sd=(sd*16807)%2147483647;return sd/2147483647};
+    for(const s of [-1,1])for(let r=3;r<18;r++){const ax=63,az=-(42+r*1.23),bx=60+r*1.23,bz=-41,dx=bx-ax,dz=bz-az,L=Math.hypot(dx,dz),ux=dx/L,uz=dz/L,nx=-uz,nz=ux,sg=nx*-(ax+bx)/2+nz*-(az+bz)/2>0?1:-1;
+      if(r<16)rows.push([L+.6,.75,1.3,s*(ax+bx)/2,1.4+r*.69,(az+bz)/2,Math.atan2(-dz,s*dx)]);
+      const n=Math.floor(L/.52);for(let i=0;i<n;i++){if(rnd()<.04)continue;const t=(i+.5)/n;people.push([s*(ax+dx*t)+(rnd()-.5)*.14,2.23+r*.69,az+dz*t+(rnd()-.5)*.14,Math.atan2(s*sg*nx,sg*nz),0])}} }
   /* its front wall over the last rows of the first stand, the wall behind it, and what closes the corners */
   walls.push([130,2.6,.5,0,R.y0-1.2,-(R.d0-.9)],[132,topY-12,1,0,(topY+12)/2+1,-(backD+.6)]);
   for(const s of [-1,1]){walls.push([.5,2.6,88,s*(R.d0+18-.9),R.y0-1.2,0],[1,topY-12,90,s*(backD+18.6),(topY+12)/2+1,0]);walls.push([30,topY+2,3,s*(72+10),(topY+2)/2,-(54+12),s*Math.PI/4])}

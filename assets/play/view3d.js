@@ -124,10 +124,11 @@ export function createView3D(stage,teams,opts={}){
   /* the men and the ball, moved by the match's own clock (so a held match holds them and a slowed one slows them) */
   function pose(S){const b=S.ball,keep=new Set(),dt=simT==null||S.t<simT?0:Math.min(.1,S.t-simT);let n=0;if(simT!=null&&dt<=0&&S===lastS)return;simT=S.t;
     lastS=S;const own=b.owner,live=S.phase==='play',scorer=S.phase==='goal'?S.players.find(p=>p.celeb>0):null;
-    ctx.ball=b;ctx.own=own;ctx.live=live;ctx.scorer=scorer;ctx.goalT=goalT;ctx.drawn=drawn;ctx.cam=camP;ctx.free=!ballOwned;ctx.S=S;ctx.fkT=S.fkAt!=null&&S.t-S.fkAt<1?S.t-S.fkAt:-1;
+    ctx.ball=b;ctx.own=own;ctx.live=live;ctx.scorer=scorer;ctx.goalT=scorer?Math.max(1e-3,S.goalT||0):0;   /* (the match's own clock: a held match holds the celebration too) */
+    ctx.drawn=drawn;ctx.cam=camP;ctx.free=!ballOwned;ctx.S=S;ctx.fkT=S.fkAt!=null&&S.t-S.fkAt<1?S.t-S.fkAt:-1;
     for(const p of S.players){const a=actorOf(p),st=drive(p,a,ctx);keep.add(p.team+':'+p.pid);
       a.m.update(st,dt);
-      if(n<24){dummy.position.set(p.x,.03,p.y);dummy.updateMatrix();stars.setMatrixAt(n++,dummy.matrix)}}
+      if(n<24){dummy.position.set(st.x,.03,st.z);dummy.updateMatrix();stars.setMatrixAt(n++,dummy.matrix)}}
     if(S.ref){const a=official('ref','ref');a.m.update(driveRef(S.ref,a,ctx,'ref'),dt);a.cardM.userData.show(a.card);keep.add('ref');if(n<28){dummy.position.set(S.ref.x,.03,S.ref.y);dummy.updateMatrix();stars.setMatrixAt(n++,dummy.matrix)}
       for(let k=0;k<2;k++){const r=S.ar[k],q=official('ar'+k,'ar');q.m.update(driveRef(r,q,ctx,'ar'),dt);keep.add('ar'+k);if(n<28){dummy.position.set(r.x,.03,r.y);dummy.updateMatrix();stars.setMatrixAt(n++,dummy.matrix)}}}
     /* a man who was sent off walks to the touchline before he is gone from the picture */
@@ -146,6 +147,7 @@ export function createView3D(stage,teams,opts={}){
     drawn.set(bx,by,bz);ball.ball.position.copy(drawn);ball.shadow.position.set(bx,.028,bz);ball.shadow.material.opacity=(fx?.3:.42)/(1+(by-BR)*(fx?3:1));ball.shadow.scale.setScalar((1.15+(by-BR)*.12)*BR/.145);
     ballSpeed=bs;ballOwned=!!own}
   /* the ground from high over the near touchline, drifting from one end toward the other and back (the stand on the camera's own side is not drawn, so it never turns round) */
+  let cutT=0,fadeNow=1;
   const wide=t=>{const a=Math.sin(t*.07)*24;return [a,15.5,34.5,a*.35,7.5,-34]};let wideOn=false;
   function idle(now){if(disposed)return;if(!W)quality();const dt=last?Math.max(0,Math.min(.1,(now-last)/1000)):0;last=now;time+=dt;if(world.crowd){world.crowd.time=time;world.crowd.decay(dt)}if(world.adtex)world.adtex.offset.x=(time*.011)%1;
     const w=wide(time);camP.set(w[0],w[1],w[2]);camL.set(w[3],w[4],w[5]);camera.position.copy(camP);camera.lookAt(camL);ball.ball.visible=ball.shadow.visible=false;ballSh.visible=false;stars.count=0;try{present()}catch(e){}}
@@ -167,13 +169,18 @@ export function createView3D(stage,teams,opts={}){
        the pitch side of him and looks past him at the end he scored at, with that stand going up behind him. Turned a little
        toward the far side, because the stand on the camera's own side is not drawn. */
     const sc=S.phase==='goal'?S.players.find(p=>p.celeb>0):null,D=S.dead,pn=S.pen&&(!S.pen.taken||S.t-S.pen.kt<1.4)?S.pen:null,pd=!pn&&D&&D.type==='pen'&&D.done&&D.t>1?D:null;
-    if(sc){goalT+=dt;const e=sc.x>=0?1:-1,sw=Math.sin(goalT*.7)*1.6;px=sc.x-e*(6.2-goalT*.35);py=1.7;pz=Math.min(32,sc.y+3.6+sw);lx=sc.x+e*2.2;ly=1.45;lz=sc.y-1.9;ck=Math.min(1,dt*4.5)}
+    /* (where he is drawn, which is not where the match has him: he runs toward this camera and it goes back before him) */
+    if(sc){goalT=Math.max(1e-3,S.goalT||0);const A=actors.get(sc.team+':'+sc.pid),ok=A&&A.cel,sx=ok?A.cel.x:sc.x,sy=ok?A.cel.y:sc.y,e=sc.x>=0?1:-1,sw=Math.sin(goalT*.7)*1.2;px=sx-e*(6.2-goalT*.35);py=1.7;pz=Math.min(32,sy+3.6+sw);lx=sx+e*2.2;ly=1.45;lz=sy-1.9;ck=Math.min(1,dt*4.5)}
     /* A penalty is seen from behind the ball: the goal is what has to be seen, and it is what the stick points at. The camera
        stands a little to the side the taker does not, so that he is beside the picture and not in front of it. */
     else if(pn||pd){const team=pn?pn.team:pd.team,e=team===0?1:-1,tk=pn?pn.taker:pd.taker,sd=tk&&tk.y>0?-1:1;px=e*41.5-e*8.4;py=2.45;pz=sd*1.7;lx=e*52.5;ly=1.2;lz=sd*.2;ck=Math.min(1,dt*3);penOn=true}
     /* at the break and at the end the camera goes up and back: the ground, the people and the lights are the picture behind the panel */
     else if(S.phase==='half'||S.phase==='full'){const w=wide(time);px=w[0];py=w[1];pz=w[2];lx=w[3];ly=w[4];lz=w[5];ck=Math.min(1,dt*.9);wideOn=true}
-    else{if(goalT>0||penOn||wideOn){goalT=0;penOn=false;wideOn=false;back=.9}ck=back>0?Math.min(1,dt*5):1;back=Math.max(0,back-dt)}
+    else{if(goalT>0){goalT=0;back=0;cutT=.3}else if(penOn||wideOn){penOn=false;wideOn=false;back=.9}ck=back>0?Math.min(1,dt*5):1;back=Math.max(0,back-dt)}
+    /* The way back from a goal is a cut, as a broadcast makes it: the kick-off puts twenty-two men on their marks in one frame
+       and the camera is forty metres from where it has to be, and both used to be watched. The picture dips to nothing over
+       the last fifth of a second of the celebration and comes back on the gantry's view of the centre circle. */
+    { const f=sc?1-clamp(((S.goalT||0)-2.4)/.18,0,1):cutT>0?1-cutT/.3:1;cutT=Math.max(0,cutT-dt);if(f!==fadeNow){fadeNow=f;renderer.domElement.style.opacity=f<1?f.toFixed(3):''} }
     api.pen=penOn&&!sc;
     if(camP.y<0){camP.set(px,py,pz);camL.set(lx,ly,lz)}else{camP.x+=(px-camP.x)*ck;camP.y+=(py-camP.y)*ck;camP.z+=(pz-camP.z)*ck;camL.x+=(lx-camL.x)*ck;camL.y+=(ly-camL.y)*ck;camL.z+=(lz-camL.z)*ck}
     camera.position.copy(camP);camera.lookAt(camL);

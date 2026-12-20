@@ -362,7 +362,7 @@ export function createMotion(body,opts={}){const bn=body.bones,idh=hash(body.id|
 
   /* ---- a goal: the man who scored, the men who are glad of it, the men who are not */
   function moodLayer(s,dt){const t=s.celebrate;
-    if(t>=0){const w=smooth(t/.28),kind=idh%4,beat=Math.sin(t*9);
+    if(t>=0){const w=smooth(t/.28),kind=s.celRun&&idh%4===1?0:idh%4,beat=Math.sin(t*9);   /* (nobody jumps on the spot while he is still running: his arms are wide until he has slowed) */
       if(kind===0){const sw=Math.sin(t*3.1);armTo(0,2.05+.08*sw,-.05,.38,w);armTo(1,2.05-.08*sw,-.05,.38,w);R.hx-=.10*w;R.sx-=.16*w;R.sz+=.05*sw*w;R.nx-=.28*w}        // arms wide and up, chest out
       else if(kind===1){const ph=(t%.56)/.56,j=t>.25?.20*4*ph*(1-ph):0;armTo(0,2.75,0,.25+.2*beat,w);armTo(1,2.75,0,.25-.2*beat,w);for(const F of R.foot)if(F.ground){F.gy+=j;F.pitch=Math.max(F.pitch,j*2.2)}R.hp.y+=j-.05*w*(1-4*ph*(1-ph));R.nx-=.2*w}   // both arms up, jumping
       else if(kind===2){armTo(m.kickSide,2.95,0,.05,w);armTo(1-m.kickSide,.5,-.2,.5,w);R.nx-=.35*w;R.sx-=.08*w;R.hz+=(m.kickSide?1:-1)*.05*w}   // one arm to the sky
@@ -470,6 +470,22 @@ export function drive(p,a,c){const st=a.st,b=c.ball,own=c.own,has=own===p,ownTea
   st.over=has&&p.rs==='throw';
   if(p.down>0){if(!a.dn){a.dn=true;a.fn=(a.fn||0)+1;a.fs=((p.pid|0)+a.fn)&1?1:-1}const d=a.dw||(a.dw={});d.t=1.5-p.down;d.T=1.5;d.side=a.fs;st.down=d}else{a.dn=false;st.down=null}
   if(p.wall){const w=a.wl||(a.wl={});w.t=c.fkT==null?-1:c.fkT;st.wall=w}else st.wall=null;
+  /* A goal. In the match whoever scored stands where he scored until the kick-off; nobody ever did. In the picture he wheels
+     away toward the camera that has come down to him, and the three of his side nearest him come after him and reach him as
+     he slows. Like the ball at a man's feet this is the picture's own: the match knows nothing of it, and the kick-off puts
+     everybody back where the match has them. */
+  st.celRun=false;
+  if(c.goalT>0&&c.scorer){const sc=c.scorer,T=c.goalT;let k=a.cel;
+    if(p===sc){if(!k||T<k.t){const e=p.x>=0?1:-1,ux=-e*.865,uy=p.y>24?-.2:.502,n=Math.hypot(ux,uy);k=a.cel={x:p.x,y:p.y,ux:ux/n,uy:uy/n,v:Math.min(3,p.spd||0),t:T}}
+      const dt=Math.min(.1,Math.max(0,T-k.t)),run=T<1.55;k.t=T;k.v+=((run?6.2:0)-k.v)*(1-Math.exp(-dt/(run?.25:.32)));k.x+=k.ux*k.v*dt;k.y+=k.uy*k.v*dt;
+      st.x=k.x;st.z=k.y;st.vx=k.ux*k.v;st.vz=k.uy*k.v;st.yaw=k.v>1.2||!c.cam?PI/2-Math.atan2(k.uy,k.ux):Math.atan2(c.cam.x-k.x,c.cam.z-k.y);st.celRun=k.v>2.2;
+      const P=c.party||(c.party={});P.x=k.x;P.y=k.y;P.ux=k.ux;P.uy=k.uy}
+    else if(p.team===sc.team&&!p.gk&&c.S&&c.party&&!(p.down>0)){
+      if(!k||T<k.t){const d0=Math.hypot(p.x-sc.x,p.y-sc.y);let rank=0;for(const q of c.S.players)if(q!==p&&q!==sc&&q.team===sc.team&&!q.gk&&Math.hypot(q.x-sc.x,q.y-sc.y)<d0)rank++;const e=sc.x>=0?1:-1,qx=-e*.865,qy=sc.y>24?-.2:.502;k=a.cel={x:p.x,y:p.y,vx:p.vx||0,vy:p.vy||0,t:T,rank,go:rank<3&&d0<40,side:-qy*(p.x-sc.x)+qx*(p.y-sc.y)>=0?1:-1}}   /* (he comes to the side of the scorer he is already on, so nobody crosses in front of the man the camera is on) */
+      const dt=Math.min(.1,Math.max(0,T-k.t));k.t=T;
+      if(k.go){const P=c.party,side=k.side,back=.35+.55*k.rank,wd=1.05-.1*k.rank,tx=P.x-P.ux*back-P.uy*side*wd,ty=P.y-P.uy*back+P.ux*side*wd,dx=tx-k.x,dy=ty-k.y,d=Math.hypot(dx,dy),sp=T<.3+.14*k.rank||d<.2?0:Math.min(6.7,d*2.6),wx=d>1e-3?dx/d*sp:0,wy=d>1e-3?dy/d*sp:0,ax=wx-k.vx,ay=wy-k.vy,am=Math.hypot(ax,ay),mx=10*dt;
+        if(am>mx){k.vx+=ax/am*mx;k.vy+=ay/am*mx}else{k.vx=wx;k.vy=wy}k.x+=k.vx*dt;k.y+=k.vy*dt;st.x=k.x;st.z=k.y;st.vx=k.vx;st.vz=k.vy;st.yaw=Math.hypot(k.vx,k.vy)>1?PI/2-Math.atan2(k.vy,k.vx):Math.atan2(P.x-k.x,P.y-k.y)}}}
+  else if(a.cel)a.cel=null;
   st.sig=null;return st}
 /* the referee and his assistants: where they are and what their arms say. r: S.ref or one of S.ar; kind 'ref' | 'ar'.
    c: {ball: the ball as drawn, S: the match} */

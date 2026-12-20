@@ -45,7 +45,7 @@ export function buildWorld(scene,renderer,o={}){   /* o.open: no roof slabs and 
  for(let row=0;row<16;row++){const d=42+row*1.23,y=1.4+row*.69;for(const z of [-d,d])box(scene,126,.75,1.3,0,y,z,concrete);for(const x of [-60-row*1.23,60+row*1.23])box(scene,1.3,.75,82,x,y,0,concrete)}
  if(!o.open){for(const z of [-62.5,62.5]){box(scene,133,2.5,1,0,13.3,z,dark);box(scene,133,.25,22,0,17,z>0?57:-57,dark);for(let x=-64;x<=64;x+=16){tube(scene,[x,0,z],[x,17,z],.18,rail);tube(scene,[x,17,z],[x,17,z>0?45:-45],.11,rail)}}
  for(const x of [-81,81]){box(scene,1,2.5,84,x,13.3,0,dark);box(scene,20,.25,84,x>0?76:-76,17,0,dark)}}
- for(const sx of [-1,1])for(const sz of [-1,1]){for(let row=0;row<16;row++){const corner=box(scene,12,.75,1.5,sx*(59+row*.87),1.4+row*.69,sz*(41+row*.87),concrete);corner.rotation.y=-sx*sz*Math.PI/4;}if(!o.open)box(scene,22,.25,22,sx*72,17,sz*54,dark);}
+ for(const sx of [-1,1])for(const sz of [-1,1]){if(!o.open)for(let row=0;row<16;row++){const corner=box(scene,12,.75,1.5,sx*(59+row*.87),1.4+row*.69,sz*(41+row*.87),concrete);corner.rotation.y=-sx*sz*Math.PI/4;}if(!o.open)box(scene,22,.25,22,sx*72,17,sz*54,dark);}   /* (the played match builds its own corners: assets/play/arena.js) */
  /* Instanced crowd: two batched meshes for thousands of spectators. Density is the whole thing — at 0.84 metres
     apart a spectator is an object you can count, and a grid of countable objects behind a goal reads as a field
     of cones however well each one is shaped. Shoulder to shoulder (about half a metre, which is what a seat
