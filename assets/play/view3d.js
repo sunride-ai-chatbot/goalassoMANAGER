@@ -143,7 +143,11 @@ export function createView3D(stage,teams,opts={}){
     { const mvx=bx-drawn.x,mvz=bz-drawn.z,mv=Math.hypot(mvx,mvz);if(mv>1e-5&&mv<2&&by<BR*1.6){rollAxis.set(mvz/mv,0,-mvx/mv);rollQ.setFromAxisAngle(rollAxis,mv/BR);ball.ball.quaternion.premultiply(rollQ)}else if(mv>1e-5&&mv<2){rollQ.setFromAxisAngle(rollAxis,mv/BR*.35);ball.ball.quaternion.premultiply(rollQ)} }
     drawn.set(bx,by,bz);ball.ball.position.copy(drawn);ball.shadow.position.set(bx,.028,bz);ball.shadow.material.opacity=(fx?.3:.42)/(1+(by-BR)*(fx?3:1));ball.shadow.scale.setScalar((1.15+(by-BR)*.12)*BR/.145);
     ballSpeed=bs;ballOwned=!!own}
-  function draw(S,now){if(disposed)return;if(!W)quality();const dt=last?Math.max(0,Math.min(.1,(now-last)/1000)):0;last=now;time+=dt;const b=S.ball;pose(S);const bs=ballSpeed,bx=drawn.x,by=drawn.y,bz=drawn.z;
+  /* the ground from high over the near touchline, drifting from one end toward the other and back (the stand on the camera's own side is not drawn, so it never turns round) */
+  const wide=t=>{const a=Math.sin(t*.07)*24;return [a,15.5,34.5,a*.35,7.5,-34]};let wideOn=false;
+  function idle(now){if(disposed)return;if(!W)quality();const dt=last?Math.max(0,Math.min(.1,(now-last)/1000)):0;last=now;time+=dt;if(world.crowd){world.crowd.time=time;world.crowd.decay(dt)}if(world.adtex)world.adtex.offset.x=(time*.011)%1;
+    const w=wide(time);camP.set(w[0],w[1],w[2]);camL.set(w[3],w[4],w[5]);camera.position.copy(camP);camera.lookAt(camL);ball.ball.visible=ball.shadow.visible=false;ballSh.visible=false;stars.count=0;try{present()}catch(e){}}
+  function draw(S,now){if(disposed)return;if(!W)quality();ball.ball.visible=ball.shadow.visible=true;ballSh.visible=true;const dt=last?Math.max(0,Math.min(.1,(now-last)/1000)):0;last=now;time+=dt;const b=S.ball;pose(S);const bs=ballSpeed,bx=drawn.x,by=drawn.y,bz=drawn.z;
     glow.position.copy(drawn);hist.unshift([bx,by,bz]);if(hist.length>TRAIL*2)hist.length=TRAIL*2;const hot=b.owner?0:clamp((bs-11)/13,0,1);
     for(let i=0;i<TRAIL;i++){const h=hist[(i+1)*2-1],s=trail[i];if(!h||hot<=0){s.material.opacity=0;continue}s.position.set(h[0],h[1],h[2]);s.material.opacity=hot*.34*(1-i/TRAIL);const k=.5*(1-i/TRAIL*.5);s.scale.set(k,k,1)}
     const c=S.ctrl>=0&&!(S.pen&&!S.pen.taken)?S.players[S.ctrl]:null;ring.visible=!!c;if(c){ring.position.x=c.x;ring.position.z=c.y;const k=1+Math.sin(time*6)*.06;ring.scale.set(k,k,1)}
@@ -165,7 +169,9 @@ export function createView3D(stage,teams,opts={}){
     /* A penalty is seen from behind the ball: the goal is what has to be seen, and it is what the stick points at. The camera
        stands a little to the side the taker does not, so that he is beside the picture and not in front of it. */
     else if(pn||pd){const team=pn?pn.team:pd.team,e=team===0?1:-1,tk=pn?pn.taker:pd.taker,sd=tk&&tk.y>0?-1:1;px=e*41.5-e*8.4;py=2.45;pz=sd*1.7;lx=e*52.5;ly=1.2;lz=sd*.2;ck=Math.min(1,dt*3);penOn=true}
-    else{if(goalT>0||penOn){goalT=0;penOn=false;back=.9}ck=back>0?Math.min(1,dt*5):1;back=Math.max(0,back-dt)}
+    /* at the break and at the end the camera goes up and back: the ground, the people and the lights are the picture behind the panel */
+    else if(S.phase==='half'||S.phase==='full'){const w=wide(time);px=w[0];py=w[1];pz=w[2];lx=w[3];ly=w[4];lz=w[5];ck=Math.min(1,dt*.9);wideOn=true}
+    else{if(goalT>0||penOn||wideOn){goalT=0;penOn=false;wideOn=false;back=.9}ck=back>0?Math.min(1,dt*5):1;back=Math.max(0,back-dt)}
     api.pen=penOn&&!sc;
     if(camP.y<0){camP.set(px,py,pz);camL.set(lx,ly,lz)}else{camP.x+=(px-camP.x)*ck;camP.y+=(py-camP.y)*ck;camP.z+=(pz-camP.z)*ck;camL.x+=(lx-camL.x)*ck;camL.y+=(ly-camL.y)*ck;camL.z+=(lz-camL.z)*ck}
     camera.position.copy(camP);camera.lookAt(camL);
@@ -178,7 +184,7 @@ export function createView3D(stage,teams,opts={}){
   /* the level a phone settled on is where its next match begins; twelve seconds with frames to spare and it tries the one above, once */
   function setLevel(l){level=l;api.level=l;if(plain!==!LEVELS[l][2]){plain=!LEVELS[l][2];for(const [key,a] of actors){scene.remove(a.group);shadows.scene.remove(a.px);try{a.body.dispose()}catch(e){}actors.delete(key)}simT=null}   /* (the men are made again, as the other kind) */
     try{localStorage.setItem(QKEY,String(l))}catch(e){}warm=1.5;quality()}
-  const api={kind:'3d',fps:null,level,pen:false,draw,pose,actors,resize:()=>{quality()},look:{renderer,scene,camera,shadows,post,world},
+  const api={kind:'3d',fps:null,level,pen:false,draw,idle,pose,actors,resize:()=>{quality()},look:{renderer,scene,camera,shadows,post,world},
     /* where a point of the pitch (x along, y across, z up) is on the screen */
     point(x,y,z){v.set(x,z||0,y).project(camera);return v.z>1?null:[(v.x*.5+.5)*W,(-v.y*.5+.5)*H]},
     goal(team,y){netI=team===0?1:0;netT=0;netZ=y||0;if(world.crowd)world.crowd.cheer=1;if(crowd)crowd.cheer(team===0?-1:1)},   /* (the half of the ground that scored is the one that leaps: a side's people stand behind its own goal) */

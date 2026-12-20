@@ -159,7 +159,7 @@ export function createGame(host,cfg,cb={}){
     const g=radar,w=264,h=172,X=x=>(x+56)/112*w,Y=y=>(y+37)/74*h;g.clearRect(0,0,w,h);g.strokeStyle='rgba(255,255,255,.45)';g.lineWidth=2;g.strokeRect(X(-52.5),Y(-34),X(52.5)-X(-52.5),Y(34)-Y(-34));g.beginPath();g.moveTo(X(0),Y(-34));g.lineTo(X(0),Y(34));g.stroke();
     for(const p of S.players){g.fillStyle=p.idx===S.ctrl?'#00FF9D':T[p.team].kit;g.beginPath();g.arc(X(p.x),Y(p.y),p.idx===S.ctrl?7:5,0,7);g.fill();if(p.idx!==S.ctrl){g.strokeStyle='rgba(255,255,255,.7)';g.lineWidth=1;g.stroke()}}
     g.fillStyle='#fff';g.beginPath();g.arc(X(S.ball.x),Y(S.ball.y),4,0,7);g.fill()}
-  function frame(now){if(disposed)return;raf=requestAnimationFrame(frame);if(!S)return;
+  function frame(now){if(disposed)return;raf=requestAnimationFrame(frame);if(!S){if(view&&view.idle)view.idle(now);return}   /* (before the whistle the picture is the ground itself, seen from high on the near side) */
     if(running){acc+=Math.max(0,Math.min(.1,(now-last)/1000));last=now;const inp=readInput();let n=0;while(acc>=DT&&n<6){sim.step(DT*pace,inp);inp.pass=inp.lob=inp.sw=inp.tackle=false;inp.shoot=null;acc-=DT;n++}if(n===6)acc=0;events()}
     if(disposed)return;hud(now);view.draw(S,now)}
   function start(){sim=createSim({teams:T.map(t=>({name:t.name,k:t.k||1,players:t.players})),human:cfg.human==null?0:cfg.human,half:half*pace /* a slower match is not a longer one */,seed:cfg.seed,kickoff:cfg.kickoff,assist:cfg.assist||0});S=sim.S;api.sim=sim;hide();cb.onStart&&cb.onStart({half})}
