@@ -10,6 +10,10 @@ const w=new JSDOM(fs.readFileSync(path.join(root,'beginner.html'),'utf8'),{url:'
   beforeParse(w){w.__ilmNoSplash=1;w.__noWindow=1;w.__noEnv=1;w.__noBook=1;w.__noHalf=1;w.__noBids=1;w.__noInjStop=1;w.__noExtras=1;w.matchMedia=()=>({matches:true});w.scrollTo=()=>{}}}).window;
 const $=s=>w.document.querySelector(s),$$=s=>[...w.document.querySelectorAll(s)];const run=code=>JSON.parse(w.eval(`JSON.stringify(${code})`));
 const tick=ms=>new Promise(r=>setTimeout(r,ms));
+// A hold ends on the game's own timer and the screen is drawn again on a second one. A fixed wait is a race on a busy runner:
+// when both timers are late the wait's own, which was set first, comes before the redraw (a deploy failed on exactly that:
+// three sessions in the state, two dots on the screen). So: wait for the hold to be over, and then once more behind its redraw.
+const held=async()=>{await tick(70);for(let i=0;i<400&&w.eval('!!BTRAIN_HOLD');i++)await tick(10);await tick(25)};
 const quiet=()=>w.eval("(()=>{Bstate().paperPop=[];try{closeFrontPage(true)}catch(e){}try{closeReveal(true)}catch(e){}document.querySelector('.bdialog')?.remove()})()");
 const ev=(el,type,x=100,y=100)=>el.dispatchEvent(new w.MouseEvent(type,{bubbles:true,cancelable:true,clientX:x,clientY:y}));
 const steps=()=>run("Object.fromEntries(me().players.map(p=>[p.id,[p.pos,p.bTraining||0,p.ovr,p.morale]]))");
@@ -28,18 +32,18 @@ const steps=()=>run("Object.fromEntries(me().players.map(p=>[p.id,[p.pos,p.bTrai
   ev(df,'pointerdown');await tick(20);ev(df,'pointermove',100,160);assert.ok(!df.classList.contains('holding'),'a finger that went away to scroll cancels it');await tick(90);
   assert.deepEqual(steps(),s0,'nothing happened');assert.equal(run('Bstate().tr||null'),null);
   // ---- a team session: held to the end, every player of the line moves a step, and it is the one of this round
-  ev(df,'pointerdown');await tick(120);const s1=steps();
+  ev(df,'pointerdown');await held();const s1=steps();
   for(const id in s0)assert.equal(s1[id][1],s0[id][1]+(s0[id][0]==='DF'?1:0),'a step for the defenders and for nobody else');
   assert.equal(run('Bstate().tr.team'),'DF');assert.equal(run('Bstate().focus'),'DF');assert.match($('.btr-result').textContent,/אימון הגנה הושלם/);
   assert.ok($('.btr-unit[data-unit="DF"]').classList.contains('done'));assert.ok($$('.btr-unit').every(b=>b.disabled),'one team session between two matches');assert.equal(w.eval("BtrainTeam('MF')"),null);
   assert.equal($$('.btr-left .btr-dots i.on').length,2);assert.equal(run('Bstate().ct.train'),1,'it counts for the missions');assert.ok(w.eval("!!BMS_DEF.train&&BMS_DEF.train.go==='training'"));
   // ---- individual sessions: two a round, one a player, two steps and some heart
-  const ids=run("me().players.filter(p=>p.pos==='FW').map(p=>p.id)");let t1=$(`.btr-player[data-pid="${ids[0]}"]`);ev(t1,'pointerdown');await tick(120);
+  const ids=run("me().players.filter(p=>p.pos==='FW').map(p=>p.id)");let t1=$(`.btr-player[data-pid="${ids[0]}"]`);ev(t1,'pointerdown');await held();
   let s2=steps();assert.equal(s2[ids[0]][1],s1[ids[0]][1]+2);assert.equal(s2[ids[0]][3],63,'morale rises by three');assert.match($('.btr-result').textContent,/אימון אישי עם/);
   assert.ok($(`.btr-player[data-pid="${ids[0]}"]`).disabled&&$(`.btr-player[data-pid="${ids[0]}"]`).classList.contains('done'));assert.equal(w.eval(`BtrainSolo(${ids[0]})`),null,'not the same player twice');
   // the eighth step is a rating point; a player at his ceiling keeps his rating
   w.eval(`(()=>{const p=me().players.find(x=>x.id===${ids[1]});p.bTraining=7;p.pot=p.ovr+3;Brender()})()`);const o1=s2[ids[1]][2];
-  ev($(`.btr-player[data-pid="${ids[1]}"]`),'pointerdown');await tick(120);s2=steps();assert.equal(s2[ids[1]][2],o1+1,'the rating went up');assert.match($('.btr-result').textContent,new RegExp('הדירוג עלה ל־'+(o1+1)));
+  ev($(`.btr-player[data-pid="${ids[1]}"]`),'pointerdown');await held();s2=steps();assert.equal(s2[ids[1]][2],o1+1,'the rating went up');assert.match($('.btr-result').textContent,new RegExp('הדירוג עלה ל־'+(o1+1)));
   assert.ok($$('.btr-player').every(b=>b.disabled),'two individual sessions between two matches');assert.equal(w.eval(`BtrainSolo(${ids[2]||ids[0]})`),null);assert.equal($$('.btr-left .btr-dots i.on').length,0);
   w.eval("Btab='home';Brender()");assert.equal($('.atile[data-tab="training"] .adot'),null,'nothing waits any more');
   // ---- a match later there is a new round of sessions, and a round by itself trains nobody
@@ -50,10 +54,10 @@ const steps=()=>run("Object.fromEntries(me().players.map(p=>[p.id,[p.pos,p.bTrai
   // (seven seconds and one of the two sessions used to go on a player the screen itself called "at his peak")
   {const tile=()=>$(`.btr-player[data-pid="${cap}"]`),P=`me().players.find(p=>p.id===${cap})`,oc=run(P+'.ovr');w.eval(P+'.morale=80;Brender()');
    assert.ok(tile().disabled&&tile().classList.contains('capped'));assert.match(tile().querySelector('.btr-hint').textContent,/אין מה לשפר/);assert.equal(w.eval(`BtrainUse(${P})`),'');
-   ev(tile(),'pointerdown');assert.ok(!tile().classList.contains('holding'),'the ring does not start');await tick(120);assert.equal(w.eval(`BtrainSolo(${cap})`),null);assert.deepEqual(run('BtrainLeft()'),{team:1,solo:2},'nothing was spent');assert.equal(run(P+'.bTraining'),7,'and no step that leads nowhere');
+   ev(tile(),'pointerdown');assert.ok(!tile().classList.contains('holding'),'the ring does not start');await held();assert.equal(w.eval(`BtrainSolo(${cap})`),null);assert.deepEqual(run('BtrainLeft()'),{team:1,solo:2},'nothing was spent');assert.equal(run(P+'.bTraining'),7,'and no step that leads nowhere');
    // his spirits low: the session is open, says that it lifts only those, and does
    w.eval(P+'.morale=40;Brender()');assert.ok(!tile().disabled&&!tile().classList.contains('capped'));assert.match(tile().textContent,/בשיא הדירוג/);assert.match(tile().querySelector('.btr-hint').textContent,/מעלה רק מורל/);assert.equal(w.eval(`BtrainUse(${P})`),'mood');
-   ev(tile(),'pointerdown');await tick(120);assert.equal(run(P+'.ovr'),oc,'the ceiling holds');assert.equal(run(P+'.morale'),43);assert.equal(run(P+'.bTraining'),7);assert.equal(run('Bstate().tr.solo.length'),1);assert.match($('.btr-result').textContent,/בשיא הדירוג שלו, אז האימון העלה רק את המורל/);
+   ev(tile(),'pointerdown');await held();assert.equal(run(P+'.ovr'),oc,'the ceiling holds');assert.equal(run(P+'.morale'),43);assert.equal(run(P+'.bTraining'),7);assert.equal(run('Bstate().tr.solo.length'),1);assert.match($('.btr-result').textContent,/בשיא הדירוג שלו, אז האימון העלה רק את המורל/);
    // a line that is all at its ceiling has no team session, and the home tile counts only sessions somebody can use
    const all=run("(()=>{const c=me(),keep=c.players.map(p=>[p.pot,p.morale]);for(const p of c.players){p.pot=p.ovr;p.morale=80}Btab='training';Brender();const fw=document.querySelector('.btr-unit[data-unit=\"FW\"]'),r={dis:fw.disabled,cap:fw.classList.contains('capped'),hint:fw.querySelector('.btr-hint').textContent,team:BtrainTeam('FW'),wait:BtrainWaiting()};c.players.forEach((p,i)=>{p.pot=keep[i][0];p.morale=keep[i][1]});return r})()");
    assert.deepEqual([all.dis,all.cap,all.team,all.wait],[true,true,null,0]);assert.match(all.hint,/כולם בשיא/);
@@ -72,7 +76,7 @@ const steps=()=>run("Object.fromEntries(me().players.map(p=>[p.id,[p.pos,p.bTrai
    assert.equal(fix.rv,0);assert.equal(fix.price,fix.pv);assert.ok(fix.price>3e7,'an 84 at eighteen is worth tens of millions: '+fix.price);assert.ok(fix.same);assert.deepEqual([fix.again,fix.real],[false,false]);w.eval("Btab='training';Brender()")}
   // the keyboard holds too: a key kept down, released early and then held
   let mf=$('.btr-unit[data-unit="MF"]');const key=(el,t)=>el.dispatchEvent(new w.KeyboardEvent(t,{key:' ',bubbles:true,cancelable:true}));key(mf,'keydown');assert.ok(mf.classList.contains('holding'));key(mf,'keyup');assert.ok(!mf.classList.contains('holding'));
-  key(mf,'keydown');await tick(120);assert.equal(run('Bstate().tr.team'),'MF');
+  key(mf,'keydown');await held();assert.equal(run('Bstate().tr.team'),'MF');
   // ---- extra sessions, bought with the club's money: a mental coach, a goalkeeping coach, one more individual session
   {const P=k=>`.btr-buy[data-unit="${k}"]`;w.eval("(()=>{const c=me(),b=Bstate();b.tr=null;BTRAIN_LAST=null;c.money=5e6;for(const p of c.players){p.morale=60;p.pot=p.ovr+5;p.bTraining=0}Btab='training';Brender()})()");
    assert.deepEqual($$('.btr-buy').map(x=>x.dataset.unit),['mind','gk','solo']);assert.ok($$('.btr-buy').every(x=>!x.disabled&&x.querySelector('.btr-price')&&x.querySelector('.btr-ring .arc')));
@@ -80,13 +84,13 @@ const steps=()=>run("Object.fromEntries(me().players.map(p=>[p.id,[p.pos,p.bTrai
    assert.ok($(P('mind')).textContent.includes(w.eval(`NIS(${cost[0]})`)));assert.match($('main').textContent,/בתשלום מקופת המועדון/);
    // a tap buys nothing; held to the end, the squad's spirits rise and the money is gone
    ev($(P('mind')),'pointerdown');ev($(P('mind')),'pointerup');await tick(90);assert.equal(run('me().money'),5e6);assert.equal(run('Bstate().tr||null'),null);
-   ev($(P('mind')),'pointerdown');await tick(120);assert.equal(run('me().money'),5e6-cost[0]);assert.ok(run('me().players.every(p=>p.morale===65)'),'five points for everybody');assert.deepEqual(run('Bstate().tr.buy'),['mind']);
+   ev($(P('mind')),'pointerdown');await held();assert.equal(run('me().money'),5e6-cost[0]);assert.ok(run('me().players.every(p=>p.morale===65)'),'five points for everybody');assert.deepEqual(run('Bstate().tr.buy'),['mind']);
    assert.ok(run("Bstate().ledger.some(x=>x.label==='אימון אקסטרא · מאמן מנטלי'&&x.amount===-"+cost[0]+")"));assert.match($('.btr-result').textContent,/המאמן המנטלי/);assert.ok($(P('mind')).disabled&&$(P('mind')).classList.contains('done'));assert.equal(w.eval("BtrainBuy('mind')"),null,'once between two matches');
    assert.deepEqual(run('BtrainLeft()'),{team:1,solo:2},'it takes none of the free sessions');
    // the goalkeeping coach: three steps for every keeper, and for nobody else
-   const g0=steps();ev($(P('gk')),'pointerdown');await tick(120);const g1=steps();for(const id in g0)assert.equal(g1[id][1]-g0[id][1],g0[id][0]==='GK'?3:0);assert.equal(run('me().money'),5e6-cost[0]-cost[1]);assert.match($('.btr-result').textContent,/מאמן השוערים/);
+   const g0=steps();ev($(P('gk')),'pointerdown');await held();const g1=steps();for(const id in g0)assert.equal(g1[id][1]-g0[id][1],g0[id][0]==='GK'?3:0);assert.equal(run('me().money'),5e6-cost[0]-cost[1]);assert.match($('.btr-result').textContent,/מאמן השוערים/);
    // one more individual session: three players instead of two
-   ev($(P('solo')),'pointerdown');await tick(120);assert.deepEqual(run('BtrainLeft()'),{team:1,solo:3});assert.equal($$('.btr-left .btr-dots')[1].querySelectorAll('i').length,3);
+   ev($(P('solo')),'pointerdown');await held();assert.deepEqual(run('BtrainLeft()'),{team:1,solo:3});assert.equal($$('.btr-left .btr-dots')[1].querySelectorAll('i').length,3);
    const three=run("me().players.filter(p=>p.pos==='DF').slice(0,4).map(p=>p.id)");for(const id of three.slice(0,3))assert.ok(w.eval(`!!BtrainSolo(${id})`));assert.equal(w.eval(`BtrainSolo(${three[3]})`),null,'and not four');assert.deepEqual(run('Bstate().tr.buy'),['mind','gk','solo'],'what was bought is kept through the sessions');
    // a new round opens them again; what cannot help is locked and says why, and so is what the club cannot pay for
    w.eval("(()=>{const c=me(),b=Bstate();b.tr=null;for(const p of c.players){p.morale=90;if(p.pos==='GK')p.pot=p.ovr}c.money=1000;Brender()})()");
