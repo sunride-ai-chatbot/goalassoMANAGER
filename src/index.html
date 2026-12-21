@@ -5,7 +5,7 @@
 <script defer src="assets/penalty-hero-entry.js?v=b49e6f3"></script>
 <script>/* goal-m.com has always opened on the beginner game; there the full game is index.html. The daily challenge is part of the
    beginner page, so its link (/?daily) is sent on with its query; every other query stays here */
-function beginnerFirst(l){return /^(www\.)?goal-m\.com$/.test(l.hostname)&&l.pathname==='/'&&(!l.search||/^\?daily(&|$)/.test(l.search))&&!l.hash}
+function beginnerFirst(l){return /^(www\.)?goal-m\.com$/.test(l.hostname)&&l.pathname==='/'&&(!l.search||/^\?(daily|live=[A-Za-z0-9]+)(&|$)/.test(l.search))&&!l.hash}
 if(beginnerFirst(location))location.replace('beginner.html'+location.search)</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>GOALASSO</title>

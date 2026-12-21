@@ -80,6 +80,7 @@
 .splash .sp-sub b{font:400 clamp(20px,5.8vw,26px)/1.05 var(--display)}
 .splash .sp-sub small{font:500 12.5px/1.35 var(--body);color:#cbbf9f;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
 .splash .sp-sub.has{border-color:rgba(0,255,157,.6)}.splash .sp-sub.has small{color:#9dffd6;font-weight:700}   /* this phone is already in a league: the button says which */
+.splash .sp-sub.sp-live{grid-column:1/-1;min-height:64px;border-color:rgba(0,255,157,.65);background:linear-gradient(180deg,rgba(6,52,38,.94),rgba(14,22,26,.94))}.splash .sp-sub.sp-live small{color:#9dffd6}   /* the played match, one against another: the newest way, across the top */
 .splash .sp-sub:active{transform:scale(.98)}.splash .sp-sub:focus-visible{outline:3px solid #fff;outline-offset:3px}
 @media (max-height:700px){.splash .sp-ui{gap:9px;padding-top:12px}.splash .sp-btn{min-height:50px}.splash .sp-tag{display:none}.splash .sp-sub{min-height:66px}}
 @media (prefers-reduced-motion:reduce){.splash .sp-sub{animation:none}.splash #spNetwork::after{transition:none}}

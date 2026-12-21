@@ -486,3 +486,64 @@ html,body.beginner{touch-action:pan-x pan-y}
 .bdialog .bdock.three .bbtn.secondary:not(.bself-btn){flex:0 0 auto;font-size:14px;padding-inline:14px}
 @media(max-width:380px){.bdialog .bdock.three{gap:6px}.bdialog .bdock.three .bbtn.primary,.bdialog .bdock.three .bbtn.bself-btn{font-size:14px;padding-inline:6px}.bdialog .bdock.three .bbtn.bself-btn svg{width:15px;height:15px}.bdialog .bdock.three .bbtn.secondary:not(.bself-btn){font-size:12.5px;padding-inline:8px}}
 body.bself-on{overflow:hidden}body.bself-on .bnav{display:none}
+
+/* ---- משחק חי מול חבר: the room (duel.js). One column: the invitation, the league and the club, the whistle. ---- */
+body.bduel-on{overflow:hidden}
+.bduel{position:fixed;inset:0;z-index:60;overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;background:#030817 url('assets/prematch-crowd.webp') center top/cover no-repeat;color:#f4f8fc;font:400 16px/1.5 Heebo,Arial,sans-serif}
+.bduel[hidden]{display:none}
+.bduel::before{content:"";position:fixed;inset:0;background:linear-gradient(180deg,rgba(2,6,23,.7) 0,rgba(2,6,23,.9) 34%,rgba(2,6,23,.97) 100%);pointer-events:none}
+.bduel-in{position:relative;max-width:560px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 10px) 16px calc(env(safe-area-inset-bottom) + 28px);display:grid;gap:14px}
+.bduel-top{display:flex;align-items:center;gap:14px}
+.bduel-top .blink{margin:0;flex:none}
+.beginner .bduel-top h1,.bduel-top h1{margin:0;font:900 24px/1.2 Heebo,Arial,sans-serif;color:#fff}
+.bduel .bpanel{margin:0;padding:16px;border-radius:18px;border:1px solid rgba(255,255,255,.14);background:linear-gradient(180deg,rgba(20,30,58,.9),rgba(8,14,32,.94))}
+.beginner .bduel h2,.bduel h2{display:flex;align-items:center;gap:10px;margin:0 0 10px;font:900 19px/1.25 Heebo,Arial,sans-serif;color:#fff}
+.bduel h2 i{flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:#00FF9D;color:#00240f;font:900 15px/1 Heebo,Arial,sans-serif;font-style:normal}
+.beginner .bduel h3,.bduel h3{margin:14px 0 8px;font:800 14px/1.3 Heebo,Arial,sans-serif;color:#aebccd}
+.bduel-country:first-child h3{margin-top:2px}
+.beginner .bduel p,.bduel p{margin:0 0 10px;font-size:15px;line-height:1.5;color:#c9d5e3}
+.bduel .bnote{margin:0}
+.bduel .bbtn{width:100%;margin:0}
+.bduel a.bbtn{display:flex;align-items:center;justify-content:center;text-decoration:none;font-size:18px;padding:12px 16px}
+.beginner .bduel a.bbtn.primary,.bduel a.bbtn.primary{color:#00240f}
+.bduel-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.bduel-row .bbtn{min-height:46px;font-size:15px;padding:8px 10px}
+.beginner .bduel p.bduel-code,.bduel-code{margin:14px 0 0;font-size:14px;color:#aebccd}
+.bduel-code bdi{display:inline-block;margin-inline-start:6px;padding:2px 10px;border-radius:8px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);color:#fff;font:800 17px/1.4 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.12em}
+.beginner .bduel p.bduel-peer,.bduel-peer{display:flex;align-items:center;gap:8px;margin:10px 0 0;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.05);font-size:15px;color:#c9d5e3}
+.bduel-peer::before{content:"";flex:none;width:10px;height:10px;border-radius:50%;background:#64748b}
+.bduel-peer.in{background:rgba(0,255,157,.1);color:#eafff6}
+.bduel-peer.in::before{background:#00FF9D;box-shadow:0 0 10px rgba(0,255,157,.7)}
+.bduel-leagues{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
+.bduel-leagues .bchip{font:800 15px/1.3 Heebo,Arial,sans-serif;color:#f4f8fc;cursor:pointer}
+.bduel-up{margin:0 0 2px;min-height:40px;padding:4px 2px;font-size:15px}
+.bduel-clubs{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.bduel-club{display:grid;grid-template-columns:44px 1fr;grid-template-rows:auto auto;column-gap:10px;align-items:center;min-height:60px;padding:8px 10px;border-radius:14px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.05);color:#fff;font:inherit;text-align:start;cursor:pointer}
+.bduel-club .ahex{grid-row:1/3;width:44px;height:50px}
+.bduel-club b{align-self:end;font:800 15px/1.2 Heebo,Arial,sans-serif;overflow-wrap:anywhere}
+.bduel-club small{align-self:start;font-size:12.5px;color:#aebccd}
+.bduel-club:active{transform:translateY(1px)}
+.bduel-club:focus-visible,.bduel-join input:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.bduel-mine{display:flex;align-items:center;gap:12px}
+.bduel-mine .ahex{flex:none;width:52px;height:60px}
+.bduel-mine>div{flex:1;min-width:0}
+.bduel-mine b{display:block;font:900 19px/1.2 Heebo,Arial,sans-serif;color:#fff}
+.bduel-mine small{font-size:13px;color:#aebccd}
+.bduel-mine .blink{margin:0;flex:none;font-size:15px}
+.bduel-len{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
+.bduel-len .bchip{min-height:44px;font:800 15px/1.2 Heebo,Arial,sans-serif;color:#f4f8fc;cursor:pointer}
+.beginner .bduel p.bduel-real,.bduel-real{font-size:14px;color:#aebccd}
+.beginner .bduel p.bduel-wait,.bduel-wait{margin:10px 0 0;text-align:center;font-size:14.5px;color:#fde9b4}
+.bduel-join{display:grid;gap:6px;padding:4px 2px 0}
+.bduel-join label{font-size:14px;color:#aebccd}
+.bduel-join>div{display:grid;grid-template-columns:1fr auto;gap:8px}
+.bduel-join input{min-height:46px;min-width:0;padding:8px 12px;border-radius:12px;border:1.5px solid rgba(255,255,255,.2);background:rgba(255,255,255,.06);color:#fff;font:800 17px/1.2 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.1em;text-transform:uppercase}
+.bduel-join .bbtn{width:auto;min-height:46px;padding:8px 18px;font-size:15px}
+.bduel-res{text-align:center}
+.beginner .bduel .bduel-res h2,.bduel-res h2{justify-content:center;font-size:30px}
+.bduel-score{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;margin:6px 0 12px}
+.bduel-score span{font:800 16px/1.25 Heebo,Arial,sans-serif;color:#fff;overflow-wrap:anywhere}
+.bduel-score .sides{font:900 46px/1 Heebo,Arial,sans-serif;color:#fff}
+.beginner .bduel p.bduel-rec,.bduel-rec{font-size:14px;color:#aebccd}
+.bduel-res .bbtn{margin-top:10px}
+@media(max-width:380px){.bduel-clubs{grid-template-columns:1fr 1fr}.bduel-club{grid-template-columns:36px 1fr;padding:8px}.bduel-club .ahex{width:36px;height:42px}.bduel-club b{font-size:14px}}

@@ -1,4 +1,4 @@
-# The match you play, one against another over the network (investigated 2026-12-20; being built)
+# The match you play, one against another over the network (investigated 2026-12-20; built 2026-12-21, not yet tried on two phones)
 
 **The owner's word (2026-12-20, late): build it, and two clubs meet at their real strength.**
 
@@ -13,10 +13,40 @@ Built:
    lost: the guest's men 2.6 cm from where the match had them, every kick and tackle drawn, no planted foot sliding more
    than 3 cm, every goal told once; the same on a link of 180 ± 70 ms with one in twelve lost. `assets/play/index.html?net=host`
    and `?net=guest` in two tabs of one browser (a BroadcastChannel that can be made late and lossy: `&lag=90&jit=30&loss=.02`)
-   is the lab, and both views drew a match there. Nobody can pause a match two people are in; the second half begins by
-   itself; a guest who goes quiet leaves his team to play on.
+   is the lab, and both views drew a match there. Nobody can pause a match two people are in (the button there is the
+   way out, pressed twice: `cb.onQuit`); the second half begins by itself; a guest who goes quiet leaves his team to play
+   on; the host waits `net.wait` ms for the guest's picture and then kicks off without it.
+3. **The room** (`src/beginner/duel.js`, `.bduel` in `src/beginner/engage.css`; `tests/beginner-duel.test.js`): the entry
+   page's משחק רשת → **משחק חי** (`#spLive`), or an invitation link. One screen, three numbered steps for the host —
+   *מזמינים חבר* (a WhatsApp button `https://wa.me/?text=…`, the phone's own share sheet, copy the link, and the room's
+   code to read out), *ליגה וקבוצה* (the whole catalogue, `BcatBase()`), *משחקים* (4 / 6 / 10 minutes and the whistle) —
+   and two for the guest, who chooses a club and waits for the whistle. The link is `https://goal-m.com/?live=CODE`
+   (`beginnerFirst` sends it on to `beginner.html?live=CODE`; the code is used once and taken out of the address); a friend
+   who opened a room of his own instead can type the code (`[data-duel-join]`).
+   - The channel is `play:<CODE>` on a Supabase client of the duel's own (`BduelChannel`; the game's shared client asks for
+     five events a second in its connection parameters, and a match sends ten each way; `window.__duelNet` injects a
+     transport for a test). Messages: `hi` (guest, every 1.5 s while in the room), `room` (the host's side), `full` (a third
+     phone), `start{n,teams,half,pace,seed,kickoff}` (repeated until the match answers, sent again to a guest who came back
+     in the middle), the match's own `rdy`/`s`/`i` handed straight through and only from the one peer, `quit`, `bye`.
+   - **Real strength**: the host builds both elevens (`BduelSides`, `BduelTeam`) and sends them, so the two phones need the
+     same protocol and not the same build. Each man has the six numbers the game shows for him, moved only by a place that
+     is not his (the game's own four points); both hands get the same help (`assist` = `assist2` = .7). The eleven is the
+     duel's own (`BduelXI`: 4-3-3, the best man of each line, a second keeper never while an outfield man is free) and
+     **not `bestXI`**, which holds every club to the Israeli league's limit on foreigners — at a club abroad everybody but
+     an Israeli is "foreign", so its weakest man made way for him, and at one club that was the goalkeeper (the suite's
+     walk through the whole catalogue found Crystal Palace without one; the engine itself still does this, see CLAUDE.md).
+     The same club on both sides is allowed: the same men under other numbers (`BDUEL_TWIN`) in a second kit.
+   - **Nothing from the channel is drawn as it came**: the guest rebuilds the two elevens field by field (`BduelClean`: a
+     colour is a colour, a name a short text, eleven men with one keeper and six numbers each) and refuses anything else.
+   - Like the penalty cup it runs on a throw-away state (`SANDBOX`, the career waits in `BDUEL.keep`); only a record of
+     wins, draws and defeats is kept (`goalasso.duel.v1`), and a match that was left is no result. The room outlives a
+     match: the result, then עוד משחק (the host) or another club.
 
-The rest is below, in the order to build it in.
+Still to do: **two real phones** (nothing of the network was measured from here: the shell cannot reach Supabase), and
+then what that shows — the phone-to-phone fast path and prediction for the guest's own man, below. The full game has no
+way in.
+
+The rest is the investigation, in the order it was to be built in.
 
 The owner asked how the played match (`assets/play/`) can be played by two people, each on his own phone, in the
 simplest way there is: **an invitation on WhatsApp → a league and a club → the match.**

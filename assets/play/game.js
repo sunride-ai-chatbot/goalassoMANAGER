@@ -5,7 +5,9 @@
 // Two phones (cfg.net = {role:'host'|'guest', link:{send(message), on(handler)}}; net.js, docs/live-duel.md). The host runs
 // the match as always, with a second hand whose thumbs arrive over the link, and sends what the picture reads ten times a
 // second. The guest has no match at all: it sends its thumbs and draws the copy it is sent, in which it is team 0 and plays
-// to the right — so cfg.teams on the guest's phone is its own eleven first. Nobody can pause a match two people are in.
+// to the right — so cfg.teams on the guest's phone is its own eleven first. Nobody can pause a match two people are in:
+// the button there is the way out (pressed twice; cb.onQuit gets the result so far, or null before the whistle). The host
+// waits net.wait ms (15 s unless said) for the guest's picture to be ready and then kicks off without it.
 import {createSim} from './sim.js';
 import {createView2D} from './view2d.js';
 import {createPacker,turn,createGhost,createHandOut,createHandIn,RATE} from './net.js';
@@ -19,6 +21,7 @@ const CSS=`
 .pl-score .pl-t{display:flex;align-items:center;gap:6px;max-width:30vw;overflow:hidden;text-overflow:ellipsis}.pl-score .pl-t i{width:12px;height:12px;border-radius:3px;flex:none;border:1px solid rgba(255,255,255,.5)}
 .pl-score b{font-size:22px;font-weight:900;min-width:20px;text-align:center}.pl-score em{font-style:normal;font-weight:900;color:#00FF9D;margin-inline-start:6px;min-width:34px;text-align:center}
 .pl-pause{position:absolute;top:max(8px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right));width:46px;height:46px;border-radius:14px;border:1px solid rgba(148,178,255,.3);background:rgba(5,10,26,.78);color:#fff;font-size:18px;font-weight:900;pointer-events:auto}
+.pl-pause.pl-leave{font-size:22px;line-height:1}.pl-pause.pl-leave.sure{width:auto;padding:0 14px;font-size:15px;border-color:#ff8f8f;background:rgba(120,14,24,.9)}
 /* the name of the man he has: letters on the grass under his feet and nothing behind them. It was a solid green pill over his head, which on a phone hid him and whoever stood behind him */
 .pl-tag{position:absolute;left:0;top:0;color:#eafff6;font-size:11px;font-weight:800;line-height:1;white-space:nowrap;opacity:.82;text-shadow:0 1px 2px rgba(0,0,0,.95),0 0 5px rgba(0,0,0,.8);transform:translate(-50%,0);will-change:transform;pointer-events:none}
 /* what just happened, under the score and out of the play: a goal is said large, a throw-in in small type, and the pitch shows through both */
@@ -82,7 +85,10 @@ export function createGame(host,cfg,cb={}){
   let sim=null,S=null,view=null,raf=0,last=0,acc=0,running=false,disposed=false,rot=false,LW=0,LH=0,half=cfg.half||180,pace=cfg.human===-1?1:clamp(+cfg.pace||1,.6,1),msgT=0,tagKey='',mode='',shootAt=0,passAt=0;
   const input={mx:0,my:0,sprint:false,pass:false,lob:false,shoot:null,tackle:false,sw:false},keys=new Set();let jid=null,jx=0,jy=0,jox=0,joy=0;
   const net=cfg.net||null,isGuest=!!net&&net.role==='guest',isHost=!!net&&net.role==='host';let pk=null,hin=null,hout=isGuest?createHandOut():null,ghost=isGuest?createGhost(T,{rate:RATE}):null,lastSnap=0,halfOn=false,halfAt=0,rdyAt=0,waitAt=0,peerGone=false;
-  if(net)$('.pl-pause').hidden=true;
+  /* two phones: there is nothing to pause (the other one is playing), so the button is the way out, asked twice */
+  let leaveT=0;if(net){const b=$('.pl-pause');b.textContent='×';b.setAttribute('aria-label','יציאה מהמשחק');b.classList.add('pl-leave')}
+  function leaveAsk(){const b=$('.pl-pause');if(b.classList.contains('sure')){clearTimeout(leaveT);const f=cb.onQuit,st=S?result():null;dispose();f&&f(st);return}
+    b.classList.add('sure');b.textContent='לצאת?';clearTimeout(leaveT);leaveT=setTimeout(()=>{if(disposed)return;b.classList.remove('sure');b.textContent='×'},3000)}
 
   /* a phone held upright is turned in CSS, so the pitch is always wide whatever the rotation lock says */
   function layout(){const w=innerWidth,h=innerHeight;rot=h>w*1.05;root.classList.toggle('pl-rot',rot);LW=rot?h:w;LH=rot?w:h;
@@ -113,7 +119,7 @@ export function createGame(host,cfg,cb={}){
   on(window,'keyup',e=>{if(KEY[e.code]){press(KEY[e.code],false);return}keys.delete(e.code)});
   on(root,'contextmenu',e=>e.preventDefault());on(window,'resize',layout);on(window,'orientationchange',()=>setTimeout(layout,250));
   on(document,'visibilitychange',()=>{if(document.hidden&&running)pausePanel()});
-  on($('.pl-pause'),'click',()=>pausePanel());
+  on($('.pl-pause'),'click',()=>net?leaveAsk():pausePanel());
   function readInput(){let kx=(keys.has('ArrowRight')||keys.has('KeyD')?1:0)-(keys.has('ArrowLeft')||keys.has('KeyA')?1:0),ky=(keys.has('ArrowDown')||keys.has('KeyS')?1:0)-(keys.has('ArrowUp')||keys.has('KeyW')?1:0);
     if(kx||ky){const n=Math.hypot(kx,ky);input.mx=kx/n;input.my=ky/n}else{input.mx=jx;input.my=jy}input.busy=!!(shootAt||passAt);
     /* a penalty seen from behind the ball: across the stick is across the goal, up the stick is up the goal */
@@ -192,7 +198,7 @@ export function createGame(host,cfg,cb={}){
     if(ghost.stale>2500&&S.phase!=='full')say('ממתין לחיבור…',700,true);
     hud(now);view.draw(S,now)}
   function frame(now){if(disposed)return;raf=requestAnimationFrame(frame);if(isGuest)return gframe(now);
-    if(!S){if(view&&view.idle)view.idle(now);if(isHost&&waitAt&&now-waitAt>15000)start();return}   /* (before the whistle the picture is the ground itself, seen from high on the near side) */
+    if(!S){if(view&&view.idle)view.idle(now);if(isHost&&waitAt&&now-waitAt>(+net.wait||15000))start();return}   /* (before the whistle the picture is the ground itself, seen from high on the near side) */
     if(running){acc+=Math.max(0,Math.min(.1,(now-last)/1000));last=now;const inp=readInput();let n=0;while(acc>=DT&&n<6){sim.step(DT*pace,inp,hin?hin.input:undefined);if(hin){hin.spent();pk.watch()}inp.pass=inp.lob=inp.sw=inp.tackle=false;inp.shoot=null;acc-=DT;n++}if(n===6)acc=0;events()}
     if(disposed)return;if(isHost)pump(now);hud(now);view.draw(S,now)}
   function start(){if(isGuest||S)return;sim=createSim({teams:T.map(t=>({name:t.name,k:t.k||1,players:t.players})),human:cfg.human==null?0:cfg.human,human2:isHost,half:half*pace /* a slower match is not a longer one */,seed:cfg.seed,kickoff:cfg.kickoff,assist:cfg.assist||0,assist2:cfg.assist2==null?cfg.assist||0:cfg.assist2});S=sim.S;api.sim=sim;

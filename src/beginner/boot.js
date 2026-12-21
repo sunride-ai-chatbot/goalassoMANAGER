@@ -8,7 +8,7 @@ try{const vp=document.querySelector('meta[name="viewport"]');if(vp&&!/maximum-sc
 for(const n of ['gesturestart','gesturechange','gestureend'])document.addEventListener(n,e=>{try{e.preventDefault()}catch(_){}},{passive:false});
 Bload();if(G?.beginner?.live)G.beginner.live.paused=true;Brender();/* the recorded stadium is decoded after the first tap, as in the full game: without it the crowd is only the
    synthesized fallback */
-document.addEventListener('pointerdown',function unlock(){try{if(typeof audPreload==='function')audPreload()}catch(e){}document.removeEventListener('pointerdown',unlock)},{once:true});try{updateWatch()}catch(e){}try{pcupFromLink()}catch(e){}try{BdailyFromLink()}catch(e){}window.BEGINNER={get state(){return G},create:Bcreate,render:Brender,play:Bplay,save:Bwrite};
+document.addEventListener('pointerdown',function unlock(){try{if(typeof audPreload==='function')audPreload()}catch(e){}document.removeEventListener('pointerdown',unlock)},{once:true});try{updateWatch()}catch(e){}try{pcupFromLink()}catch(e){}try{BdailyFromLink()}catch(e){}try{BduelFromLink()}catch(e){}window.BEGINNER={get state(){return G},create:Bcreate,render:Brender,play:Bplay,save:Bwrite};
 
 if(!window.__ilmNoSplash&&!Rooms.arrival())showSplash();
 Rooms.boot();League.boot();
