@@ -84,7 +84,8 @@ function BselfKits(team){const T=Bself&&Bself._teams;if(!T)return null;const a=T
 function BselfPkReq(M,info){const T=Bself&&Bself._teams,kits=BselfKits(info.team);if(!kits)return null;const a=T[info.team],d=T[1-info.team],mine=me(),opp=club(M.h===mine.id?M.a:M.h),cOf=t=>t===0?mine:opp;
   const tk=a.players.find(p=>p.pid===info.pid),gk=d.players.find(p=>p.pid===info.gk)||d.players.find(p=>p.slot==='GK'),tp=tk&&cOf(info.team).players.find(p=>p.id===tk.pid),gp=gk?cOf(1-info.team).players.find(p=>p.id===gk.pid):null;if(!tp)return null;
   const sc=info.score||[0,0];
-  return {mode:info.team===0?'kick':'keep',minute:M.m,pressure:M.m>=85,party:false,
+  /* (a little longer to kick and to dive than a shoot-out gives: here the screen has just changed under his hands) */
+  return {mode:info.team===0?'kick':'keep',minute:M.m,pressure:M.m>=85,party:false,timeKick:12000,timeDive:7000,
     taker:{name:fullName(tp),no:tk.number||tp.no||9,shot:Math.round(penShootSkill(tp)),pid:String(tp.id),face:BselfFace(tp)},
     keeper:{name:gp?fullName(gp):'השוער',no:gk&&gk.number||1,keep:Math.round(penKeepSkill(gp))},kits,
     clubs:{taker:{name:a.short,c1:a.kit,c2:kits.trim,goals:sc[info.team]|0},keeper:{name:d.short,c1:d.kit,c2:d.trim,goals:sc[1-info.team]|0}}}}
