@@ -11,8 +11,9 @@ import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-/* where the kick starts: the arena (it loads the 3D picture and the flat one by itself), the rules, the version */
-export const ENTRIES = ['src/game/arena.js', 'src/core/rules.js', 'src/render/flat-stage.js', 'src/version.js'];
+/* where the kick starts: the arena (it loads the 3D picture and the flat one by itself), the rules, the crests of the
+   scoreboard, the version */
+export const ENTRIES = ['src/game/arena.js', 'src/core/rules.js', 'src/render/flat-stage.js', 'src/ui/crest.js', 'src/version.js'];
 export const STYLES = ['src/styles.css', 'src/premium.css'];
 /* the films: whole folders, and from the taker's folder only what the game itself loads (the source plates stay behind) */
 export const FILM_DIRS = ['assets/penalties29/motions', 'assets/penalties29/keeper', 'assets/penalties29/party', 'assets/penalties29/turf', 'assets/penalties29/video'];
@@ -20,7 +21,8 @@ export const FILM_FILES = ['assets/penalties29/taker/goal.webp', 'assets/penalti
 /* what the host page calls: a release without one of these is not one this page can drive */
 export const API = {
   'src/game/arena.js': ['createArena'],
-  'src/core/rules.js': ['resolveKick', 'aiKick', 'aiDive', 'makeRng', 'resultWord', 'overTheBar', 'makeCallBag', 'leftFooted']
+  'src/core/rules.js': ['resolveKick', 'aiKick', 'aiDive', 'makeRng', 'resultWord', 'overTheBar', 'makeCallBag', 'leftFooted'],
+  'src/ui/crest.js': ['clubCrest']
 };
 /* not needed before the first kick is on the screen: the celebration film and the moving stand */
 const LATER = /\/party\/|\.mp4$/;

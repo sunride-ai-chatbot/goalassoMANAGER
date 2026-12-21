@@ -14,29 +14,63 @@ html,body{margin:0;height:100%;background:#0b1016;color:#f4efe2;touch-action:non
 #app:empty{background:#0b1016}
 /* the safe areas are the manager's to say: the frame may be turned on its side, where the notch is not at the top */
 :root{--sat:0px;--sab:0px;--sal:0px;--sar:0px}
-/* a club in the scoreboard is its two colours: no badge is drawn for a real club */
+/* where the release's crests could not be read, a club is its two colours */
 .pk-kit{position:relative;border-radius:7px 7px 12px 12px;overflow:hidden;background:var(--c1);box-shadow:inset 0 0 0 1.5px rgba(244,239,226,.55),0 1px 4px rgba(0,0,0,.5)}
 .pk-kit i{position:absolute;inset:0 38%;background:var(--c2);opacity:.92}
-.pk-when{place-items:center;min-width:46px;text-align:center;line-height:1.1}
-.pk-when b{font-size:19px;font-weight:900;font-variant-numeric:tabular-nums}.pk-when small{font-size:11.5px;font-weight:800;color:#e9c46a}
-span.face{cursor:default}
+/* the minute of the match stands where Penalty Hero has its two buttons */
+.pk-when{place-items:center;min-width:46px;text-align:center;line-height:1.15}
+.pk-when b{font-size:13px;font-weight:900;color:var(--gold,#e9c46a)}.pk-when bdi{font-size:18px;font-weight:900;font-variant-numeric:tabular-nums}
+span.face{cursor:default}.who small i{font-style:normal}
 .score.pk-up{animation:pkUp .9s ease-out}@keyframes pkUp{0%{transform:scale(1.9);color:#39d98a}100%{transform:none}}
-@media (prefers-reduced-motion:reduce){.score.pk-up{animation:none}}
-.pk-tip{display:none;margin:0;font-size:12.5px;line-height:1.35;color:var(--muted);text-wrap:balance}
-/* A phone on its side, which is how the match is played: Penalty Hero is an upright game, and across the top and
-   the bottom of a low screen its scoreboard and its strip leave the pitch a slot. They stand beside it instead,
-   and the pitch keeps the whole height. */
+@media (prefers-reduced-motion:reduce){.score.pk-up{animation:none}.arena,.arena.cine{transition:none!important}}
+
+/* A phone on its side, which is how the match is played. Penalty Hero is an upright game: its camera shows, in a box of
+   any shape, from the taker's boots up to the stand above the bar, so in a low wide box everything is a little over half
+   its size. Here the box is made taller than the screen and the screen shows its middle — what is left out is the top
+   rows of the stand and the grass under the boots — which brings the taker and the goal back to nearly the size they have
+   in the upright game, with the stadium wide on both sides. The scoreboard and the taker's strip lie over the picture's
+   top corners; the meter and the line that says what to do keep to the side the taker is not on. Everything the arena
+   itself lays over its picture by a distance from its own top or bottom is moved by what was left out (--ct, --cb).
+   While the kick is on its way the lens creeps in on the goal (the kick is played as a deciding one), and a lens that
+   closes about the middle of a taller picture pushes the bar out over the top of the screen; so for as long as that lasts
+   the screen shows a band a little higher up (--sh, 0 to 1: a registered number, so that it glides; where a browser
+   cannot register one the band changes at once). */
+@property --sh{syntax:'<number>';inherits:true;initial-value:0}
 @media (orientation:landscape) and (max-height:600px){
-  #app[data-screen=game]{flex-direction:row;padding:var(--sat) 0 var(--sab)}
-  .hud{width:calc(172px + var(--sar));flex-direction:column;align-items:stretch;justify-content:center;gap:12px;padding:10px calc(8px + var(--sar)) 10px 8px;border-bottom:0;border-left:1px solid var(--line)}
-  .hud-rows{flex:none;gap:6px}.hud-row{gap:5px;padding:5px}.hud-row .crest-box{width:24px;height:28px}
-  .hud-names strong{font-size:13.5px}.score{font-size:22px}.marks{display:none}.hud-row{grid-template-columns:24px minmax(0,1fr) 22px}
-  .pk-when{display:flex;align-items:baseline;justify-content:center;gap:6px}
-  .arena{flex:1;min-width:0;max-width:none;width:auto;margin:0}
-  .who{width:calc(172px + var(--sal));min-height:0;flex-direction:column;justify-content:center;text-align:center;gap:8px;padding:10px 8px 10px calc(8px + var(--sal));border-top:0;border-right:1px solid var(--line)}
-  .who>div{flex:none;max-width:100%}.who strong{font-size:14.5px;white-space:normal}.who small{font-size:12px;white-space:normal}
-  /* what to do is said beside the pitch, not across the taker's legs */
-  .game-arena .ar-hint{display:none}.pk-tip{display:block}
+  #app[data-screen=game]{display:block}
+  .arena{position:absolute;left:0;right:0;top:calc(-17.03% + var(--sh)*8.77%);height:129.03%;width:auto;max-width:none;margin:0;
+    --sh:0;--ct:calc(13.2% - var(--sh)*6.8%);--cb:calc(9.3% + var(--sh)*6.8%);transition:--sh .6s ease-in-out}
+  .arena.cine{--sh:1;transition:--sh 1.5s cubic-bezier(.25,.6,.3,1)}
+  .arena.replaying{transition:none}   /* the replay opens with a cut to another camera: the band is back in the same frame, not seen sliding under it */
+  .game-arena::after{inset:var(--ct) 0 var(--cb)}
+  .game-arena.cine::before{background-size:100% calc(var(--ct) + 4.5%),100% calc(var(--cb) + 4.5%)}
+  .game-arena .ar-load{inset:var(--ct) 0 var(--cb)}
+  /* the clock of the kick runs along the bottom edge: along the top its last third would run out under the scoreboard, unseen, which is when it matters */
+  .game-arena .ar-timer{top:auto;bottom:var(--cb);height:5px}
+  /* whose turn it is: the strip's own chip says it for as long as the kick lasts, so the large word that comes and goes in the stand is not drawn (it is still read out) */
+  .game-arena .ar-role{opacity:0!important}
+  /* how it ended: Penalty Hero writes the word in the stand over the bar, which here is above the screen; it stands at the top between the two panels, on the film's black bar, where the keeper's tag was until the kick */
+  .game-arena .ar-flash{top:calc(var(--ct) + 3px + var(--sat))!important;z-index:10;font-size:20px;line-height:1.15;padding:2px 14px}
+  .game-arena .ar-pulse{inset:var(--ct) 0 var(--cb)}
+  .game-arena .ar-replay{top:calc(var(--ct) + 12px);inset-inline-start:auto;left:50%;transform:translateX(-50%)}
+  .game-arena .ar-a11y{top:calc(var(--ct) + 8px)}
+  .game-arena .ar-meter{left:auto;right:calc(18px + var(--sar));width:min(320px,38%);bottom:calc(var(--cb) + 32px + var(--sab))}
+  .game-arena .ar-hint,.game-arena.i-kick .ar-hint{inset-inline:auto;right:calc(18px + var(--sar));width:min(320px,38%);padding:0;bottom:calc(var(--cb) + 76px + var(--sab));font-size:13.5px;line-height:1.3;text-wrap:balance}
+  #app.lefty .game-arena .ar-meter,#app.lefty .game-arena .ar-hint{right:auto;left:calc(18px + var(--sal))}
+  #app.keeping .game-arena .ar-hint{bottom:calc(var(--cb) + 18px + var(--sab));font-size:14.5px}
+  .hud,.who{position:absolute;z-index:20;top:calc(8px + var(--sat));border:1px solid var(--line);border-radius:14px;background:rgba(7,11,16,.82);box-shadow:0 4px 18px rgba(0,0,0,.45);pointer-events:none}
+  /* the two panels stand beside the goal, never over it: the goal mouth is a third of the screen's height to either side of the middle */
+  .hud{right:calc(8px + var(--sar));display:block;width:min(224px,calc(50vw - 34.3vh - 12px - var(--sar)));padding:4px 5px 5px}
+  .pk-when{display:flex;align-items:baseline;justify-content:center;gap:7px;padding:1px 0 3px}.pk-when bdi{font-size:14px}
+  .hud-row{gap:5px;padding:2px 5px}.hud-row .crest-box{width:27px;height:32px}.hud-names strong{font-size:13.5px}.hud-names small{font-size:11px}.score{font-size:21px}
+  .who{left:calc(8px + var(--sal));max-width:min(224px,calc(50vw - 34.3vh - 12px - var(--sal)));min-height:0;padding:6px 8px;gap:8px}
+  .who strong{font-size:13.5px;white-space:normal;line-height:1.2}.who small{font-size:11.5px;white-space:normal;line-height:1.25}.who small span{display:block}.who small i{display:none}.who .face{width:40px;height:40px}
+  .who .role{position:absolute;top:calc(100% + 7px);left:0;font-size:12.5px;padding:5px 10px;box-shadow:0 3px 12px rgba(0,0,0,.5)}
+}
+/* the smallest phones: the two panels have a hand's breadth each beside the goal, so the strip leaves the keeper to the tag over the goal */
+@media (orientation:landscape) and (max-height:600px) and (max-width:620px){
+  .hud-row{gap:3px;padding:2px 3px}.hud-names strong{font-size:12px}.hud-names small{font-size:10px}.score{font-size:19px}
+  .who{padding:5px 6px;gap:6px}.who .face{width:34px;height:34px}.who strong{font-size:12.5px}.who small span+i+span{display:none}
 }
 </style>
 </head>

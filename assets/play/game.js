@@ -145,7 +145,8 @@ export function createGame(host,cfg,cb={}){
 
   /* ---------- a penalty played somewhere else ----------
      cb.onPenalty(info,done): the career opens a penalty game for a penalty of a played match, and done(out,how) is how
-     the kick ended ('goal', or 'miss' with 'save' | 'post' | 'off'). The whistle and the word are shown here; the walk to the
+     the kick ended ('goal', or 'miss' with 'save' | 'post' | 'off') — or done('here'): nobody could take it there, and it
+     is taken on this pitch as every penalty used to be. The whistle and the word are shown here; the walk to the
      spot is not watched (the men are in their places when the match comes back); nothing is stepped or drawn meanwhile.
      cb.onPenaltySoon({team}) is said earlier, with the whistle, so that game can be made ready behind the word.
      Not in a match two people are in: there each phone would need its own half of the kick. */
@@ -153,8 +154,8 @@ export function createGame(host,cfg,cb={}){
   /* the other game draws its own stadium over this one: while it does, this picture lets go of its large buffers (a phone
      holds both games' pictures in one memory), and takes them back when the match is seen again */
   const park=v=>{try{view&&view.park&&view.park(v)}catch(err){}};
-  function penOut(e){penOn=true;running=false;park(true);const done=(out,how)=>{if(disposed||!penOn)return;penOn=false;park(false);try{sim.penAnswer(out==='goal'?'goal':'miss',how||null)}catch(err){console.warn('penalty',err)}running=true;last=performance.now();acc=0;events()};
-    try{cb.onPenalty({team:e.team,pid:e.pid,gk:e.gk,minute:e.m,score:[...S.score]},done)}catch(err){console.warn('penalty',err);done(Math.random()<.76?'goal':'miss','save')}}
+  function penOut(e){penOn=true;running=false;park(true);const done=(out,how)=>{if(disposed||!penOn)return;penOn=false;park(false);try{if(out==='here')sim.penHere();else sim.penAnswer(out==='goal'?'goal':'miss',how||null)}catch(err){console.warn('penalty',err)}running=true;last=performance.now();acc=0;events()};
+    try{cb.onPenalty({team:e.team,pid:e.pid,gk:e.gk,minute:e.m,score:[...S.score]},done)}catch(err){console.warn('penalty',err);done('here')}}
   /* ---------- the loop ---------- */
   const nameOf=(team,pid)=>{const p=T[team]&&T[team].players.find(p=>p.pid===pid);return p?(p.short||p.name):''};
   function handle(e){

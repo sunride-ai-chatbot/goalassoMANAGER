@@ -29,6 +29,9 @@ const [, , site = 'https://sunride-ai-chatbot.github.io/goalassoMANAGER/', out =
         k.ready = await page.waitForFunction(() => window.__pk && window.__pk.arena && window.__pk.arena.stage && (window.__pkSaid || []).some(m => m.t === 'shown'), null, {timeout: 120000}).then(() => true, () => false);
         k.readyMs = Date.now() - t0;k.picture = await page.evaluate(() => window.__pk && window.__pk.arena && window.__pk.arena.kind || null).catch(() => null);
         await page.waitForTimeout(1500);await page.screenshot({path: path.join(out, `kick-${mode}-1.png`)});
+        /* how it is laid out: Penalty Hero's own crests in the scoreboard, and (a phone on its side) a picture taller than the screen, of which the screen shows the middle */
+        k.look = await page.evaluate(() => {const a = document.querySelector('#arena'), r = a && a.getBoundingClientRect();return {crests: document.querySelectorAll('.hud .crest-box svg').length, circles: document.querySelectorAll('.hud .marks i').length,
+          box: r ? [Math.round(r.top), Math.round(r.height), innerHeight] : null}}).catch(() => null);
         if (k.ready) {
           await page.evaluate(m => m === 'kick' ? window.__pk.arena._kick(2.4, 1.6, .73) : window.__pk.arena._dive('L'), mode);
           await page.waitForTimeout(2600);await page.screenshot({path: path.join(out, `kick-${mode}-2.png`)});
@@ -40,7 +43,7 @@ const [, , site = 'https://sunride-ai-chatbot.github.io/goalassoMANAGER/', out =
       }
     }
     report.missing = missing.slice(0, 20);report.errors = errors.slice(0, 10);
-    report.ok = !!report.staged && report.kicks.length === 2 && report.kicks.every(k => k.ready && k.done) && !missing.length && !errors.length;
+    report.ok = !!report.staged && report.kicks.length === 2 && report.kicks.every(k => k.ready && k.done && k.look && k.look.crests === 2 && k.look.circles === 1 && k.look.box && k.look.box[1] > k.look.box[2]) && !missing.length && !errors.length;
   } catch (e) {report.crash = String(e && e.stack || e).slice(0, 600)} finally {await browser.close()}
   fs.writeFileSync(path.join(out, 'report.json'), JSON.stringify(report, null, 2) + '\n');
   console.log(JSON.stringify(report, null, 2));

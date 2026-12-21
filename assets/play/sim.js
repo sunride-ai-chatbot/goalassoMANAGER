@@ -19,7 +19,8 @@ const BASE_X={GK:-49.5,DF:-33,MF:-13,FW:8};
 /* cfg = {teams:[{name,players:[{pid,slot,name,short,number,at:[6],fit}],k}], human:0|-1 (the first hand: team 0), human2:true (a second hand: team 1), assist, assist2, half:seconds of real play in one half, seed}
    at = the game's own six attributes: an outfield player's pace, shooting, passing, dribbling, defending, strength; a goalkeeper's
    reflexes, handling, positioning, kicking, speed, strength. k scales a team's legs and touch (1 = as rated).
-   penAsk:true — a penalty in a match with a hand in it is played somewhere else: the event `penask` {team,pid,gk}, then penAnswer(out,how). */
+   penAsk:true — a penalty in a match with a hand in it is played somewhere else: the event `penask` {team,pid,gk}, then penAnswer(out,how)
+   (or penHere(): it is taken on the pitch after all). */
 export function createSim(cfg){
   const R=rng(cfg.seed==null?(Math.random()*1e9)|0:cfg.seed),gauss=()=>(R()+R()+R()+R()-2)*.87;
   const S={t:0,clock:0,half:1,phase:'dead',score:[0,0],ctrl:-1,players:[],dead:null,prot:null,shot:null,goalT:0,
@@ -514,7 +515,10 @@ export function createSim(cfg){
     const lim=S.half===1?2700:5400;if(S.clock>=lim&&b.kind!=='shot'){S.clock=lim;if(S.adv){const F=S.adv;S.adv=null;if(F.card)S.owed.push({p:F.by,kind:F.card})}for(const c of S.owed)book(c.p,c.kind);S.owed.length=0;dismiss();if(S.half===1){S.phase='half';emit('half',{score:[...S.score]})}else{S.phase='full';emit('full',{score:[...S.score]})}}}
   function secondHalf(){if(S.phase!=='half')return;S.half=2;setDead('kickoff',1-firstKick)}
   const firstKick=cfg.kickoff===1?1:0;setDead('kickoff',firstKick);
-  return {S,cfg,step,secondHalf,setTeam,penAnswer,drain(){const e=S.ev;S.ev=[];return e},
+  /* …or the other place could not take it: the penalty is the pitch's own after all, from its beginning (the men are in
+     their places; whoever kicks has his whole time) */
+  function penHere(){const P=S.pen;if(!P||!P.ask||P.taken)return false;P.ask=false;P.t=0;P.idle=0;P.go=null;return true}
+  return {S,cfg,step,secondHalf,setTeam,penAnswer,penHere,drain(){const e=S.ev;S.ev=[];return e},
     /* who a pass would find now, with the stick where it is: null when the coach's man has no ball or nobody is that way */
     /* for tests and tools: a restart as the laws would award it, a foul as the referee would see it */
     award(type,team,x,y,more){setDead(type,team,x,y,more)},
