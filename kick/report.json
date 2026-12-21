@@ -1,0 +1,53 @@
+{
+  "asked": "https://sunride-ai-chatbot.github.io/goalassoMANAGER/",
+  "at": "2026-12-21T13:39:28.520Z",
+  "ok": true,
+  "kicks": [
+    {
+      "mode": "kick",
+      "ready": true,
+      "readyMs": 4223,
+      "picture": "3d",
+      "done": true,
+      "said": [
+        "boot",
+        "ready",
+        "shown",
+        "cue:whistle",
+        "result:goal",
+        "done:goal"
+      ],
+      "ms": 34660
+    },
+    {
+      "mode": "keep",
+      "ready": true,
+      "readyMs": 6166,
+      "picture": "3d",
+      "done": true,
+      "said": [
+        "boot",
+        "ready",
+        "shown",
+        "cue:whistle",
+        "cue:contact",
+        "result:goal",
+        "done:goal"
+      ],
+      "ms": 43594
+    }
+  ],
+  "home": "https://goal-m.com/",
+  "build": "1af5d6125db2",
+  "staged": {
+    "dir": "ph-9447dd3",
+    "version": "2.29.0",
+    "commit": "9447dd3473a34e7f23ba15391fe2994aeff9b8db",
+    "files": 37,
+    "bytes": 21942765,
+    "warm": 34
+  },
+  "stagedStatus": 200,
+  "missing": [],
+  "errors": []
+}
