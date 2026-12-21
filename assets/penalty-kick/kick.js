@@ -116,7 +116,7 @@ export async function runKick(k, {arena, rules: R, say, scene, mark = () => {}, 
 /* ---------- the page ---------- */
 function boot() {
   const up = window.parent !== window ? window.parent : null, here = location.origin, q = new URLSearchParams(location.search), dir = q.get('ph') || '', demo = q.get('demo');
-  const say = m => {try {if (up) up.postMessage({src: TAG, v: PROTO, ...m}, here);else if (demo) {console.log('pk', JSON.stringify(m));(window.__pkSaid = window.__pkSaid || []).push(m)}} catch (e) {}};
+  const say = m => {try {if (demo) {console.log('pk', JSON.stringify(m));(window.__pkSaid = window.__pkSaid || []).push(m)} else if (up) up.postMessage({src: TAG, v: PROTO, ...m}, here)} catch (e) {}};
   const app = document.getElementById('app');
   const fail = (why, id) => {say({t: 'fail', id: id || '', why: String(why && why.message || why).slice(0, 120)})};
   say({t: 'boot'});
@@ -178,11 +178,17 @@ function boot() {
     if (d.t === 'warm') warm(d);else if (d.t === 'kick') kick(d);else if (d.t === 'safe') safe(cleanSafe(d.safe));else if (d.t === 'stop') stopAll();
   });
   window.addEventListener('pagehide', stopAll);
-  /* the lab: assets/penalty-kick/?ph=ph-…&demo=kick (or keep) takes one kick with nobody asking for it */
-  if (!up && demo) kick({id: 'demo', mode: demo === 'keep' ? 'keep' : 'kick', minute: 63, pressure: q.has('pressure') ? 1 : 0,
-    taker: {name: 'דור פרץ', no: 10, shot: 82, pid: 'demo10'}, keeper: {name: 'דניאל פרץ', no: 1, keep: 78},
-    kits: demo === 'keep' ? {kit: '#d81e2c', trim: '#ffffff', oppKit: '#f5d130', gkKit: '#39c3d6'} : {kit: '#f5d130', trim: '#1c3f94', oppKit: '#d81e2c', gkKit: '#39c3d6'},
-    clubs: demo === 'keep' ? {taker: {name: 'הפועל', c1: '#d81e2c', c2: '#ffffff', goals: 1}, keeper: {name: 'מכבי', c1: '#f5d130', c2: '#1c3f94', goals: 1}} : {taker: {name: 'מכבי', c1: '#f5d130', c2: '#1c3f94', goals: 0}, keeper: {name: 'הפועל', c1: '#d81e2c', c2: '#ffffff', goals: 1}},
-    safe: {l: +q.get('sal') || 0, r: +q.get('sar') || 0}});
+  /* the lab: assets/penalty-kick/?ph=ph-…&demo=kick (or keep) takes one kick with nobody asking for it; with &loop=1 a kick
+     and a dive take turns for as long as the page is open (turned.html uses it to try touches on a real phone) */
+  if (demo) {
+    const sample = mode => ({id: 'demo' + Date.now().toString(36), mode, minute: 63, pressure: q.has('pressure') ? 1 : 0, party: false,
+      taker: {name: 'דור פרץ', no: 10, shot: 82, pid: 'demo10'}, keeper: {name: 'דניאל פרץ', no: 1, keep: 78},
+      kits: mode === 'keep' ? {kit: '#d81e2c', trim: '#ffffff', oppKit: '#f5d130', gkKit: '#39c3d6'} : {kit: '#f5d130', trim: '#1c3f94', oppKit: '#d81e2c', gkKit: '#39c3d6'},
+      clubs: mode === 'keep' ? {taker: {name: 'הפועל', c1: '#d81e2c', c2: '#ffffff', goals: 1}, keeper: {name: 'מכבי', c1: '#f5d130', c2: '#1c3f94', goals: 1}} : {taker: {name: 'מכבי', c1: '#f5d130', c2: '#1c3f94', goals: 0}, keeper: {name: 'הפועל', c1: '#d81e2c', c2: '#ffffff', goals: 1}},
+      safe: {l: +q.get('sal') || 0, r: +q.get('sar') || 0}});
+    let mode = demo === 'keep' ? 'keep' : 'kick';
+    const turn = async () => {await kick(sample(mode));if (!q.has('loop') || dead) return;mode = mode === 'kick' ? 'keep' : 'kick';setTimeout(turn, 900)};
+    turn();
+  }
 }
 if (typeof window !== 'undefined' && typeof document !== 'undefined' && !window.__pkNoBoot && document.getElementById('app')) boot();

@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="color-scheme" content="dark">
+<meta name="robots" content="noindex">
+<title>פנדל · בדיקה על הטלפון</title>
+<!-- For trying a penalty on a real phone without waiting for one in a match: the host page in its lab mode, inside a
+     frame that is laid on its side exactly as the played match lays it on an upright phone (src/beginner/pk.js, BpkFit).
+     Kick, then keep, then kick again. Nothing here touches a career. -->
+<style>
+html,body{margin:0;height:100%;background:#0b1016;color:#f4efe2;overflow:hidden;touch-action:none;font:700 17px/1.5 system-ui,sans-serif}
+iframe{position:fixed;inset:0;width:100%;height:100%;border:0;background:#0b1016}
+iframe.rot{inset:auto;top:0;left:0;transform-origin:0 0}
+p{margin:0;padding:28px;text-align:center}
+</style>
+</head>
+<body>
+<script>
+(async () => {
+  let dir = '';
+  try {dir = (await (await fetch('ph.json', {cache: 'no-cache'})).json()).dir} catch (e) {}
+  if (!/^ph-[0-9a-f]{7}$/.test(dir)) {document.body.innerHTML = '<p>אין כאן גרסה של Penalty Hero.</p>';return}
+  /* the safe areas of this page, as the frame will see them once it is turned */
+  const safe = rot => {const d = document.createElement('div');d.style.cssText = 'position:fixed;inset:0;visibility:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';document.body.appendChild(d);
+    const c = getComputedStyle(d), n = v => Math.round(Math.max(0, Math.min(90, parseFloat(v) || 0))), s = {t: n(c.paddingTop), r: n(c.paddingRight), b: n(c.paddingBottom), l: n(c.paddingLeft)};d.remove();return rot ? {l: s.t, r: s.b} : {l: s.l, r: s.r}};
+  const f = document.createElement('iframe');f.title = 'פנדל';f.setAttribute('allow', 'autoplay');
+  const turned = () => innerHeight > innerWidth * 1.05;
+  const fit = () => {const w = innerWidth, h = innerHeight, rot = turned(), s = f.style;if (rot) {s.width = h + 'px';s.height = w + 'px';s.transform = `translateX(${w}px) rotate(90deg)`} else s.width = s.height = s.transform = '';f.classList.toggle('rot', rot)};
+  addEventListener('resize', fit);fit();
+  const a = safe(turned()), mode = new URLSearchParams(location.search).get('demo') === 'keep' ? 'keep' : 'kick';
+  f.src = `index.html?ph=${dir}&demo=${mode}&loop=1&sal=${a.l}&sar=${a.r}`;document.body.appendChild(f);
+})();
+</script>
+</body>
+</html>

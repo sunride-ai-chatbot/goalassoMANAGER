@@ -89,6 +89,11 @@ async function staging() {
   for (const line of ['/_penalty-hero-2/', 'assets/penalty-kick/ph-*/', 'assets/penalty-kick/ph.json']) assert.ok(ignore.split('\n').includes(line), 'git ignores ' + line);
   const page = fs.readFileSync(path.join(root, pin.entry, 'index.html'), 'utf8');
   assert.match(page, /<div id="app" data-screen="game"/);assert.match(page, /import\('\.\/kick\.js'/);assert.doesNotMatch(page, /https?:\/\//, 'the page loads nothing from anywhere else');
+  /* the page for trying it on a real phone: the same frame, laid on its side by the same rule as the match's */
+  const turned = fs.readFileSync(path.join(root, pin.entry, 'turned.html'), 'utf8'), fit = fs.readFileSync(path.join(root, 'src/beginner/pk.js'), 'utf8');
+  assert.doesNotMatch(turned, /https?:\/\//);assert.match(turned, /index\.html\?ph=\$\{dir\}&demo=/);
+  for (const rule of ['innerHeight > innerWidth * 1.05', 'translateX(${w}px) rotate(90deg)']) assert.ok(turned.includes(rule), 'the test page turns its frame as the match does: ' + rule);
+  assert.ok(fit.includes('rot=h>w*1.05') && fit.includes('translateX(${w}px) rotate(90deg)'), 'and the match\'s side still turns it that way');
 }
 
 /* ---------- 2: the host page's script ---------- */
