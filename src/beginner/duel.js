@@ -42,8 +42,9 @@ function BduelClub(key){const D=BDUEL,cache=D.clubs||(D.clubs={});if(cache[key])
   if(c)cache[key]=c;return c}
 /* The eleven: 4-3-3 as every club of this game lines up, each place to the best man of that line while there is one. A place
    nobody of its line is left for goes to the best outfield man who is free (a second keeper only when the squad has nobody
-   else). It is chosen here and not by bestXI, which holds every club to the Israeli league's limit on foreigners: at a club
-   abroad everybody but an Israeli is "foreign", so its weakest man — sometimes the goalkeeper — made way for him. */
+   else), so that every man has a place and the match knows who is out of his line. (It was written when bestXI still held
+   every club to the Israeli league's limit on foreigners and a club abroad could come out without a goalkeeper; that is
+   mended in 06-lineup.js, and this stays because bestXI gives men and not places.) */
 function BduelXI(c){const order={GK:0,DF:1,MF:2,FW:3},fit=c.players.filter(p=>!p.inj&&!p.susp),pool=fit.length>=11?fit:c.players.slice(),by=(a,b)=>b.ovr-a.ovr||a.id-b.id,used=new Set(),out=[],left=[];
   const take=(slot,ok)=>{const p=pool.filter(p=>!used.has(p.id)&&ok(p)).sort(by)[0];if(p){used.add(p.id);out.push({p,slot})}return !!p};
   for(const s of slotsFor('4-3-3'))if(!take(s,p=>p.pos===s))left.push(s);

@@ -31,10 +31,11 @@ Built:
    - **Real strength**: the host builds both elevens (`BduelSides`, `BduelTeam`) and sends them, so the two phones need the
      same protocol and not the same build. Each man has the six numbers the game shows for him, moved only by a place that
      is not his (the game's own four points); both hands get the same help (`assist` = `assist2` = .7). The eleven is the
-     duel's own (`BduelXI`: 4-3-3, the best man of each line, a second keeper never while an outfield man is free) and
-     **not `bestXI`**, which holds every club to the Israeli league's limit on foreigners — at a club abroad everybody but
-     an Israeli is "foreign", so its weakest man made way for him, and at one club that was the goalkeeper (the suite's
-     walk through the whole catalogue found Crystal Palace without one; the engine itself still does this, see CLAUDE.md).
+     duel's own (`BduelXI`: 4-3-3, the best man of each line, a second keeper never while an outfield man is free), so that
+     every man has a place. Writing it found an engine fault: `bestXI` held every club to the Israeli league's limit on
+     foreigners — at a club abroad everybody but an Israeli is "foreign", so its weakest man made way for him, and at
+     Crystal Palace that was the goalkeeper (the suite's walk through the whole catalogue found it without one). Mended in
+     `06-lineup.js` the day after (`xiLimited`, `tests/lineup-abroad.test.js`).
      The same club on both sides is allowed: the same men under other numbers (`BDUEL_TWIN`) in a second kit.
    - **Nothing from the channel is drawn as it came**: the guest rebuilds the two elevens field by field (`BduelClean`: a
      colour is a colour, a name a short text, eleven men with one keeper and six numbers each) and refuses anything else.

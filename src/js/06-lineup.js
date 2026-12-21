@@ -1,13 +1,23 @@
 /* ====================== LINEUPS & STRENGTH ====================== */
 function available(c){return c.players.filter(p=>!p.inj&&!p.susp)}
+/* The limit on foreigners is the Israeli leagues' rule, so a club abroad is not held to it. At such a club everybody but an
+   Israeli is `foreign`, and its weakest man used to make way for an Israeli on its bench whatever his place: at Crystal
+   Palace that man was the goalkeeper and the Israeli a defender, so the side took the pitch with nobody in goal, in every
+   match it played. Where the rule does hold, the goal changes hands between goalkeepers only, and so does every other place
+   between outfield players. (foreignLimited in 07-engine.js is the same rule for substitutions; this one also holds for a
+   club that is still being built and is in no league yet.) */
+function xiLimited(c){return !(G&&G.blitz)&&!(c&&c.country&&c.country!=='ישראל')}
+/* a place nobody of its line is left for goes to an outfield player while there is one: a second goalkeeper is the last choice */
+const outfieldFirst=(a,b)=>(a.pos==='GK')-(b.pos==='GK')||byEff(a,b);
 function bestXI(c,formation){
   const counts=FORMATIONS[formation||c.formation]||FORMATIONS['4-3-3'];const xi=[];const av=available(c);
   POS.forEach((pos,i)=>{const pool=av.filter(p=>p.pos===pos).sort(byEff);xi.push(...pool.slice(0,counts[i]))});
-  if(xi.length<11){const rest=av.filter(p=>!xi.includes(p)).sort(byEff);xi.push(...rest.slice(0,11-xi.length))}
+  if(xi.length<11){const rest=av.filter(p=>!xi.includes(p)).sort(outfieldFirst);xi.push(...rest.slice(0,11-xi.length))}
   let guard=0;
-  while(xi.filter(p=>p.foreign).length>MAX_FOREIGN_XI&&guard++<12){
-    const f=xi.filter(p=>p.foreign).sort((a,b)=>a.ovr-b.ovr)[0];
-    const rep=av.filter(p=>!p.foreign&&!xi.includes(p)).sort((a,b)=>((b.pos===f.pos?100:0)+b.ovr)-((a.pos===f.pos?100:0)+a.ovr))[0];
+  if(xiLimited(c))while(xi.filter(p=>p.foreign).length>MAX_FOREIGN_XI&&guard++<12){
+    const free=av.filter(p=>!p.foreign&&!xi.includes(p)),gk=free.some(p=>p.pos==='GK');
+    const f=xi.filter(p=>p.foreign&&(p.pos!=='GK'||gk)).sort((a,b)=>a.ovr-b.ovr)[0];if(!f)break;
+    const rep=free.filter(p=>(p.pos==='GK')===(f.pos==='GK')).sort((a,b)=>((b.pos===f.pos?100:0)+b.ovr)-((a.pos===f.pos?100:0)+a.ovr))[0];
     if(!rep)break;xi[xi.indexOf(f)]=rep;
   }
   return xi;
@@ -26,10 +36,11 @@ function isCaptain(c,p){return !!p&&c.captain===p.id}
 function setCaptain(pid){const c=me();const p=c.players.find(x=>x.id===pid);if(!p)return;c.captain=pid;news(`${fullName(p)} מונה לקפטן הקבוצה.`);p.morale=clamp((p.morale??65)+5,10,100);toast(`${p.last||p.first} הוא הקפטן`);closeModal();save();render()}
 function autoLineupFor(c){const slots=slotsFor(c.formation);const av=available(c);const used=new Set();const out=slots.map(()=>null);
   slots.forEach((pos,i)=>{const p=av.filter(x=>x.pos===pos&&!used.has(x.id)).sort(byEff)[0];if(p){out[i]=p.id;used.add(p.id)}});
-  slots.forEach((pos,i)=>{if(out[i]==null){const p=av.filter(x=>!used.has(x.id)).sort(byEff)[0];if(p){out[i]=p.id;used.add(p.id)}}});
-  let guard=0;while(out.filter(id=>{const p=c.players.find(x=>x.id===id);return p&&p.foreign}).length>MAX_FOREIGN_XI&&guard++<12){
-    const fIdx=out.map((id,i)=>({p:c.players.find(x=>x.id===id),i})).filter(x=>x.p&&x.p.foreign).sort((a,b)=>a.p.ovr-b.p.ovr)[0];
-    const rep=av.filter(x=>!x.foreign&&!used.has(x.id)).sort((a,b)=>((b.pos===slots[fIdx.i]?100:0)+b.ovr)-((a.pos===slots[fIdx.i]?100:0)+a.ovr))[0];if(!rep)break;used.delete(fIdx.p.id);out[fIdx.i]=rep.id;used.add(rep.id)}
+  slots.forEach((pos,i)=>{if(out[i]==null){const p=av.filter(x=>!used.has(x.id)).sort(pos==='GK'?byEff:outfieldFirst)[0];if(p){out[i]=p.id;used.add(p.id)}}});
+  let guard=0;if(xiLimited(c))while(out.filter(id=>{const p=c.players.find(x=>x.id===id);return p&&p.foreign}).length>MAX_FOREIGN_XI&&guard++<12){
+    const free=av.filter(x=>!x.foreign&&!used.has(x.id)),gk=free.some(x=>x.pos==='GK');
+    const fIdx=out.map((id,i)=>({p:c.players.find(x=>x.id===id),i})).filter(x=>x.p&&x.p.foreign&&(slots[x.i]!=='GK'||gk)).sort((a,b)=>a.p.ovr-b.p.ovr)[0];if(!fIdx)break;
+    const rep=free.filter(x=>(x.pos==='GK')===(slots[fIdx.i]==='GK')).sort((a,b)=>((b.pos===slots[fIdx.i]?100:0)+b.ovr)-((a.pos===slots[fIdx.i]?100:0)+a.ovr))[0];if(!rep)break;used.delete(fIdx.p.id);out[fIdx.i]=rep.id;used.add(rep.id)}
   return out}
 function lineupProblems(c){const slots=slotsFor(c.formation);const ps=lineupPlayers(c);const problems=[];
   if(ps.some(p=>!p))problems.push('יש מקום ריק בהרכב');
@@ -39,7 +50,8 @@ function lineupProblems(c){const slots=slotsFor(c.formation);const ps=lineupPlay
   return problems}
 function fixedLineup(c){const slots=slotsFor(c.formation);const ps=lineupPlayers(c);const av=available(c);const used=new Set(ps.filter(p=>p&&!p.inj&&!p.susp).map(p=>p.id));
   const out=ps.map((p,i)=>{if(p&&!p.inj&&!p.susp&&!(slots[i]==='GK'&&p.pos!=='GK'))return p;const r=av.filter(x=>!used.has(x.id)).sort((a,b)=>((b.pos===slots[i]?100:0)+b.ovr)-((a.pos===slots[i]?100:0)+a.ovr))[0];if(r){used.add(r.id);return r}return null});
-  let guard=0;while(out.filter(p=>p&&p.foreign).length>MAX_FOREIGN_XI&&guard++<12){const i=out.map((p,i)=>({p,i})).filter(x=>x.p&&x.p.foreign).sort((a,b)=>a.p.ovr-b.p.ovr)[0].i;const r=av.filter(x=>!x.foreign&&!used.has(x.id)).sort(byOvr)[0];if(!r)break;used.delete(out[i].id);out[i]=r;used.add(r.id)}
+  let guard=0;if(xiLimited(c))while(out.filter(p=>p&&p.foreign).length>MAX_FOREIGN_XI&&guard++<12){const free=av.filter(x=>!x.foreign&&!used.has(x.id)),gk=free.some(x=>x.pos==='GK');
+    const w=out.map((p,i)=>({p,i})).filter(x=>x.p&&x.p.foreign&&(slots[x.i]!=='GK'||gk)).sort((a,b)=>a.p.ovr-b.p.ovr)[0];if(!w)break;const i=w.i,r=free.filter(x=>(x.pos==='GK')===(slots[i]==='GK')).sort(byOvr)[0];if(!r)break;used.delete(out[i].id);out[i]=r;used.add(r.id)}
   return out.map((p,i)=>p?{pid:p.id,slot:slots[i]}:null).filter(Boolean)}
 function autoLineups(){[...G.clubs,...G.leumit].forEach(c=>c.xi=bestXI(c).map(p=>p.id));const c=me();if(c)ensureLineup(c)}
 
