@@ -102,7 +102,11 @@ export function createView3D(stage,teams,opts={}){
   const LEVELS=[[2,true,true],[1.5,true,true],[1.15,false,true],[.85,false,false]],v=new T.Vector3();   /* how many points to a screen point, whether the light is the full one (four real shadows, bloom, the film curve), and whether the men are the human surface or the lofted one */
   let plain=!LEVELS[level][2];
   function present(){if(fx){scene.updateMatrixWorld();for(const a of actors.values())if(a.px)a.px.matrixWorld.copy(a.body.mesh.matrixWorld);ballSh.position.copy(drawn);shadows.render(camera);post.render(scene,camera,time)}else renderer.render(scene,camera)}
-  function quality(){renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,LEVELS[level][0]));fx=!!post&&LEVELS[level][1];resize();
+  /* parked: another picture covers this one for a while (a penalty taken in the penalty game). The drawing buffer and
+     everything sized by it (the float buffer with its four samples, the bloom chain, the shadows) shrink to almost nothing,
+     and come back at the size they had. Nothing is drawn meanwhile. */
+  let parked=false;
+  function quality(){renderer.setPixelRatio(parked?.2:Math.min(window.devicePixelRatio||1,LEVELS[level][0]));fx=!!post&&LEVELS[level][1];resize();
     if(fx){renderer.getDrawingBufferSize(bufSize);post.setSize(bufSize.x,bufSize.y);shadows.setSize(bufSize.x,bufSize.y)}
     shadows.uniforms.uShadowOn.value=fx?1:0;shadows.uniforms.uFilm.value=fx?0:1;stars.material.map=fx?stars.userData.under:stars.userData.tex;stars.material.opacity=fx?.6:.78;glow.visible=!fx;ball.shadow.material.opacity=fx?.2:.3;vig.style.display=fx?'none':'';if(lastS&&W){try{present()}catch(e){}}}
   function resize(){if(disposed)return;W=stage.clientWidth||800;H=stage.clientHeight||400;renderer.setSize(W,H,false);cv.style.width=W+'px';cv.style.height=H+'px';camera.aspect=W/H;camera.updateProjectionMatrix()}
@@ -193,7 +197,9 @@ export function createView3D(stage,teams,opts={}){
   /* the level a phone settled on is where its next match begins; twelve seconds with frames to spare and it tries the one above, once */
   function setLevel(l){level=l;api.level=l;if(plain!==!LEVELS[l][2]){plain=!LEVELS[l][2];for(const [key,a] of actors){scene.remove(a.group);shadows.scene.remove(a.px);try{a.body.dispose()}catch(e){}actors.delete(key)}simT=null}   /* (the men are made again, as the other kind) */
     try{localStorage.setItem(QKEY,String(l))}catch(e){}warm=1.5;quality()}
-  const api={kind:'3d',fps:null,level,pen:false,draw,idle,pose,actors,resize:()=>{quality()},look:{renderer,scene,camera,shadows,post,world},
+  const api={kind:'3d',fps:null,level,pen:false,draw,idle,pose,actors,resize:()=>{quality()},park(v){v=!!v;if(parked===v||disposed)return;parked=v;if(!v)api.calm(1.5);quality()},get parked(){return parked},
+    /* for the next s seconds the frame rate says nothing about the phone (another picture is being built beside this one) */
+    calm(s){warm=Math.min(warm,3-(s||3));frames=0;winMs=0;slow=0},look:{renderer,scene,camera,shadows,post,world},
     /* where a point of the pitch (x along, y across, z up) is on the screen */
     point(x,y,z){v.set(x,z||0,y).project(camera);return v.z>1?null:[(v.x*.5+.5)*W,(-v.y*.5+.5)*H]},
     goal(team,y){netI=team===0?1:0;netT=0;netZ=y||0;if(nets)nets.hit(netI,y||0,lastS&&lastS.ball?Math.min(2.2,Math.max(.2,lastS.ball.z||.6)):1);if(world.crowd)world.crowd.cheer=1;if(crowd)crowd.cheer(team===0?-1:1)},   /* (the half of the ground that scored is the one that leaps: a side's people stand behind its own goal) */

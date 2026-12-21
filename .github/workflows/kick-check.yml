@@ -1,0 +1,40 @@
+name: Penalty kick check
+# Manual: is Penalty Hero 2 there for a penalty of the played match? Opens the deployed site at the size of a phone on
+# its side, reads what the deploy staged and takes one kick and one dive in the host page (assets/penalty-kick/).
+# Pictures and report.json go to the `live-check` branch, folder kick/. It takes about two minutes.
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: 'site to check'
+        required: false
+        default: 'https://sunride-ai-chatbot.github.io/goalassoMANAGER/'
+permissions:
+  contents: write
+concurrency:
+  group: live-check
+  cancel-in-progress: false
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install Playwright (Chromium)
+        run: |
+          mkdir -p /tmp/pw && cd /tmp/pw && npm init -y >/dev/null && npm i playwright@1.47.2 >/dev/null
+          npx playwright install --with-deps chromium
+      - name: Take a kick on the deployed site
+        run: NODE_PATH=/tmp/pw/node_modules node scripts/live-kick-check.js "${{ github.event.inputs.url }}" /tmp/out
+      - name: Publish the pictures to the live-check branch
+        if: always()
+        run: |
+          git fetch origin live-check || true
+          if git rev-parse --verify origin/live-check >/dev/null 2>&1; then git worktree add /tmp/lc origin/live-check && git -C /tmp/lc checkout -B live-check; else git worktree add --detach /tmp/lc && git -C /tmp/lc checkout --orphan live-check && git -C /tmp/lc rm -rf . >/dev/null || true; fi
+          rm -rf /tmp/lc/kick && mkdir -p /tmp/lc/kick && cp -r /tmp/out/. /tmp/lc/kick/ || true
+          cd /tmp/lc && git config user.name "GOALASSO live check" && git config user.email "actions@users.noreply.github.com"
+          git add -A && git commit -m "Penalty kick check ${{ github.run_id }} ($(date -u +%FT%TZ))" || echo "nothing to commit"
+          git push origin live-check

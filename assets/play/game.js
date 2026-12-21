@@ -143,6 +143,18 @@ export function createGame(host,cfg,cb={}){
   function fullPanel(){show(`<h2>שריקת הסיום</h2>${scoreHTML()}<button type="button" class="pl-go" data-go>לתוצאה</button>`,{'[data-go]':()=>{const f=cb.onFull,st=result();dispose();f&&f(st)}})}
   const result=()=>({score:[...S.score],minute:Math.min(90,Math.floor(S.clock/60)),stat:JSON.parse(JSON.stringify(S.stat)),half:S.half});
 
+  /* ---------- a penalty played somewhere else ----------
+     cb.onPenalty(info,done): the career opens a penalty game for a penalty of a played match, and done(out,how) is how
+     the kick ended ('goal', or 'miss' with 'save' | 'post' | 'off'). The whistle and the word are shown here; the walk to the
+     spot is not watched (the men are in their places when the match comes back); nothing is stepped or drawn meanwhile.
+     cb.onPenaltySoon({team}) is said earlier, with the whistle, so that game can be made ready behind the word.
+     Not in a match two people are in: there each phone would need its own half of the kick. */
+  const penAway=!net&&typeof cb.onPenalty==='function',QUIET={};let penFF=0,penOn=false;
+  /* the other game draws its own stadium over this one: while it does, this picture lets go of its large buffers (a phone
+     holds both games' pictures in one memory), and takes them back when the match is seen again */
+  const park=v=>{try{view&&view.park&&view.park(v)}catch(err){}};
+  function penOut(e){penOn=true;running=false;park(true);const done=(out,how)=>{if(disposed||!penOn)return;penOn=false;park(false);try{sim.penAnswer(out==='goal'?'goal':'miss',how||null)}catch(err){console.warn('penalty',err)}running=true;last=performance.now();acc=0;events()};
+    try{cb.onPenalty({team:e.team,pid:e.pid,gk:e.gk,minute:e.m,score:[...S.score]},done)}catch(err){console.warn('penalty',err);done(Math.random()<.76?'goal':'miss','save')}}
   /* ---------- the loop ---------- */
   const nameOf=(team,pid)=>{const p=T[team]&&T[team].players.find(p=>p.pid===pid);return p?(p.short||p.name):''};
   function handle(e){
@@ -151,7 +163,8 @@ export function createGame(host,cfg,cb={}){
       else if(e.type==='shot'&&e.sub==='save')say(`הצלה של ${esc(nameOf(e.gkTeam,e.gk))}`,1300,true);
       else if(e.type==='shot'&&e.sub==='post')say('קורה!',1300,true);
       /* the laws: what the referee gave, in the words a crowd would use */
-      else if(e.type==='penalty')say(`פנדל!<small>${esc(T[e.team].name)}</small>`,2400);
+      else if(e.type==='penalty'){say(`פנדל!<small>${esc(T[e.team].name)}</small>`,2400);if(penAway){penFF=performance.now()+1700;try{view&&view.calm&&view.calm(4)}catch(err){}try{cb.onPenaltySoon&&cb.onPenaltySoon({team:e.team})}catch(err){}}}
+      else if(e.type==='penask'){penOut(e);return}
       else if(e.type==='card'){const n=esc(nameOf(e.team,e.pid));if(e.kind==='red')say(`<i class="pl-cd r"></i>${e.second?'צהוב שני ואדום':'כרטיס אדום'} · ${n}<small>${esc(T[e.team].short||T[e.team].name)} בחיסרון</small>`,2800);else if(!e.second)say(`<i class="pl-cd y"></i>כרטיס צהוב · ${n}`,2000)}
       else if(e.type==='foul'){if(!e.pen&&!e.card)say(`עבירה<small>${esc(nameOf(e.team,e.pid))}</small>`,1200,true)}
       else if(e.type==='adv')say('יתרון · ממשיכים',1200,true);
@@ -199,9 +212,11 @@ export function createGame(host,cfg,cb={}){
     hud(now);view.draw(S,now)}
   function frame(now){if(disposed)return;raf=requestAnimationFrame(frame);if(isGuest)return gframe(now);
     if(!S){if(view&&view.idle)view.idle(now);if(isHost&&waitAt&&now-waitAt>(+net.wait||15000))start();return}   /* (before the whistle the picture is the ground itself, seen from high on the near side) */
+    if(penOn)return;   /* (the penalty is being played in the game that was asked for it, which covers this one) */
+    if(penFF&&now>=penFF&&running){penFF=0;let n=0;while(running&&!penOn&&S.phase==='dead'&&S.dead&&S.dead.type==='pen'&&n++<2400){sim.step(DT*pace,QUIET);events()}last=now;acc=0;if(penOn||disposed)return}
     if(running){acc+=Math.max(0,Math.min(.1,(now-last)/1000));last=now;const inp=readInput();let n=0;while(acc>=DT&&n<6){sim.step(DT*pace,inp,hin?hin.input:undefined);if(hin){hin.spent();pk.watch()}inp.pass=inp.lob=inp.sw=inp.tackle=false;inp.shoot=null;acc-=DT;n++}if(n===6)acc=0;events()}
     if(disposed)return;if(isHost)pump(now);hud(now);view.draw(S,now)}
-  function start(){if(isGuest||S)return;sim=createSim({teams:T.map(t=>({name:t.name,k:t.k||1,players:t.players})),human:cfg.human==null?0:cfg.human,human2:isHost,half:half*pace /* a slower match is not a longer one */,seed:cfg.seed,kickoff:cfg.kickoff,assist:cfg.assist||0,assist2:cfg.assist2==null?cfg.assist||0:cfg.assist2});S=sim.S;api.sim=sim;
+  function start(){if(isGuest||S)return;sim=createSim({teams:T.map(t=>({name:t.name,k:t.k||1,players:t.players})),human:cfg.human==null?0:cfg.human,human2:isHost,half:half*pace /* a slower match is not a longer one */,seed:cfg.seed,kickoff:cfg.kickoff,assist:cfg.assist||0,assist2:cfg.assist2==null?cfg.assist||0:cfg.assist2,penAsk:penAway});S=sim.S;api.sim=sim;
     if(isHost){pk=createPacker(sim);hin=createHandIn();waitAt=0}hide();cb.onStart&&cb.onStart({half})}
   async function boot(){layout();setView(createView2D(stage,T));
     if(cfg.view!=='2d'){try{const gl=document.createElement('canvas').getContext('webgl2')||document.createElement('canvas').getContext('webgl');if(gl){const m=await import('./view3d.js');await m.ready;if(!disposed)setView(m.createView3D(stage,T,{low:matchMedia('(pointer:coarse)').matches,level:cfg.quality|0,fixed:!!cfg.fixedQuality,hint:()=>sim&&sim.hint(input),onSlow:()=>{if(!disposed&&view.kind==='3d'){setView(createView2D(stage,T));api.fellBack=true}}}))}}catch(e){api.error=String(e&&e.message||e);if(!disposed&&(!view||view.kind!=='2d'))setView(createView2D(stage,T))}}
@@ -209,7 +224,7 @@ export function createGame(host,cfg,cb={}){
   function dispose(){if(disposed)return;disposed=true;running=false;cancelAnimationFrame(raf);ac.abort();try{view&&view.dispose()}catch(e){}root.remove()}
   const api={dispose,sim:null,fellBack:false,error:null,view:()=>view?view.kind:'',get running(){return running},get state(){return S},resume:hide,result,
     /* after substitutions at the break: the coach's eleven as it stands now */
-    setTeam(i,players){T[i].players=players;sim&&sim.setTeam(i,players)},press,input,pause:pausePanel,hold(v){running=!v;last=performance.now();acc=0},
+    setTeam(i,players){T[i].players=players;sim&&sim.setTeam(i,players)},press,input,pause:pausePanel,get penalty(){return penOn},hold(v){running=!v;last=performance.now();acc=0},
     /* for a test or a script: advance the match without a clock */
     advance(seconds,inp){const n=Math.round(seconds/DT);for(let i=0;i<n&&S&&S.phase!=='full'&&S.phase!=='half';i++){sim.step(DT,inp||input);if(inp){inp.pass=inp.lob=inp.sw=inp.tackle=false;inp.shoot=null}view&&view.pose&&view.pose(S)}events()},
     get viewApi(){return view},get ghost(){return ghost},net:net?net.role:''};

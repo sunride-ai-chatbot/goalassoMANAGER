@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="color-scheme" content="dark">
+<meta name="robots" content="noindex">
+<title>פנדל</title>
+<!-- One penalty of a played match, taken in Penalty Hero 2. The manager opens this page in a frame over the match
+     (src/beginner/pk.js); kick.js loads Penalty Hero's own stylesheets and modules from the release staged beside
+     it and puts them before this style element, so the few rules below are the last word. -->
+<style>
+html,body{margin:0;height:100%;background:#0b1016;color:#f4efe2;touch-action:none;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#app:empty{background:#0b1016}
+/* the safe areas are the manager's to say: the frame may be turned on its side, where the notch is not at the top */
+:root{--sat:0px;--sab:0px;--sal:0px;--sar:0px}
+/* a club in the scoreboard is its two colours: no badge is drawn for a real club */
+.pk-kit{position:relative;border-radius:7px 7px 12px 12px;overflow:hidden;background:var(--c1);box-shadow:inset 0 0 0 1.5px rgba(244,239,226,.55),0 1px 4px rgba(0,0,0,.5)}
+.pk-kit i{position:absolute;inset:0 38%;background:var(--c2);opacity:.92}
+.pk-when{place-items:center;min-width:46px;text-align:center;line-height:1.1}
+.pk-when b{font-size:19px;font-weight:900;font-variant-numeric:tabular-nums}.pk-when small{font-size:11.5px;font-weight:800;color:#e9c46a}
+span.face{cursor:default}
+.score.pk-up{animation:pkUp .9s ease-out}@keyframes pkUp{0%{transform:scale(1.9);color:#39d98a}100%{transform:none}}
+@media (prefers-reduced-motion:reduce){.score.pk-up{animation:none}}
+.pk-tip{display:none;margin:0;font-size:12.5px;line-height:1.35;color:var(--muted);text-wrap:balance}
+/* A phone on its side, which is how the match is played: Penalty Hero is an upright game, and across the top and
+   the bottom of a low screen its scoreboard and its strip leave the pitch a slot. They stand beside it instead,
+   and the pitch keeps the whole height. */
+@media (orientation:landscape) and (max-height:600px){
+  #app[data-screen=game]{flex-direction:row;padding:var(--sat) 0 var(--sab)}
+  .hud{width:calc(172px + var(--sar));flex-direction:column;align-items:stretch;justify-content:center;gap:12px;padding:10px calc(8px + var(--sar)) 10px 8px;border-bottom:0;border-left:1px solid var(--line)}
+  .hud-rows{flex:none;gap:6px}.hud-row{gap:5px;padding:5px}.hud-row .crest-box{width:24px;height:28px}
+  .hud-names strong{font-size:13.5px}.score{font-size:22px}.marks{display:none}.hud-row{grid-template-columns:24px minmax(0,1fr) 22px}
+  .pk-when{display:flex;align-items:baseline;justify-content:center;gap:6px}
+  .arena{flex:1;min-width:0;max-width:none;width:auto;margin:0}
+  .who{width:calc(172px + var(--sal));min-height:0;flex-direction:column;justify-content:center;text-align:center;gap:8px;padding:10px 8px 10px calc(8px + var(--sal));border-top:0;border-right:1px solid var(--line)}
+  .who>div{flex:none;max-width:100%}.who strong{font-size:14.5px;white-space:normal}.who small{font-size:12px;white-space:normal}
+  /* what to do is said beside the pitch, not across the taker's legs */
+  .game-arena .ar-hint{display:none}.pk-tip{display:block}
+}
+</style>
+</head>
+<body>
+<div id="app" data-screen="game" aria-live="off"></div>
+<script type="module">
+/* the manager names its build in the address, so a new build never runs an older copy of this page's script */
+const v = new URLSearchParams(location.search).get('v');
+import('./kick.js' + (v && /^[\w.-]{1,40}$/.test(v) ? '?v=' + v : ''));
+</script>
+</body>
+</html>

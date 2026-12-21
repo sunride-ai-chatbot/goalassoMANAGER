@@ -9,6 +9,7 @@ const w=new JSDOM(fs.readFileSync(path.join(root,'beginner.html'),'utf8'),{url:'
 const $=s=>w.document.querySelector(s),$$=s=>[...w.document.querySelectorAll(s)];const run=code=>JSON.parse(w.eval(`JSON.stringify(${code})`));
 const quiet=()=>w.eval("(()=>{Bstate().paperPop=[];try{closeFrontPage(true)}catch(e){}try{closeReveal(true)}catch(e){}document.getElementById('bpack')?.remove();document.querySelector('.bdialog')?.remove()})()");
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
+const until=async(test,what,ms=15000)=>{const t0=Date.now();while(!test()){if(Date.now()-t0>ms)throw new Error('timed out waiting for '+what);await wait(10)}};
 /* the stand-in: createGame(host,cfg,cb) */
 const games=[];w.__playFactory=(host,cfg,cb)=>{const g={cfg,cb,disposed:false,dispose(){g.disposed=true},view:()=>'test',error:null};games.push(g);return g};
 async function main(){
@@ -65,6 +66,46 @@ async function main(){
     const pg=run(`(()=>{const M=JSON.parse(JSON.stringify(Bstate().live.M)),n=M.gh+M.ga;BselfEvent(M,{type:'goal',team:0,pid:${fw.pid},asst:${mf.pid},pen:true,m:44,fx:41.5,fy:0},null);const e=M.ev[M.ev.length-1];return {t:e.t,xg:e.xg,asst:e.asst==null,pid:e.pid,up:M.gh+M.ga-n}})()`);
     assert.deepEqual(pg,{t:'pen',xg:.76,asst:true,pid:fw.pid,up:1},'and a penalty scored is the engine\'s pen');
     const kp=run(`(()=>{const M=JSON.parse(JSON.stringify(Bstate().live.M));BselfEvent(M,{type:'keeper',team:1,pid:${opp.players[5].pid},m:44},null);return M.xi[${JSON.stringify(oppId)}].find(e=>e.pid===${opp.players[5].pid}).slot})()`);assert.equal(kp,'GK','whoever takes the gloves is the eleven\'s keeper') }
+  // ---- a penalty of a played match is taken in Penalty Hero 2 (pk.js; the frame is a stand-in here): the match asks, the
+  //      frame is told who kicks, who keeps and in which colours — the men and the colours of the pitch — and how the kick
+  //      ended goes back; nothing is written until the match says so
+  { assert.equal(typeof g.cb.onPenalty,'function','the match is told to ask outside');assert.equal(typeof g.cb.onPenaltySoon,'function');
+    const net={sent:[],on:null};w.__pkNet=on=>{net.on=on;return {send:m=>net.sent.push(JSON.parse(JSON.stringify(m))),kill(){}}};const say=m=>net.on(Object.assign({src:'goalasso-pk',v:1},m)),last=()=>net.sent[net.sent.length-1];
+    w.__pkInfo={dir:'ph-9447dd3',version:'2.29.0',warm:[]};await w.eval('BpkProbe()');assert.equal(run('BPK.info.dir'),'ph-9447dd3');
+    const n0=M().ev.length,sc0=[M().gh,M().ga];let ans=null;
+    g.cb.onPenaltySoon({team:0});assert.ok(net.on,'the frame is made with the whistle');say({t:'ready'});assert.equal(last().t,'warm');
+    g.cb.onPenalty({team:0,pid:fw.pid,gk:opp.players[0].pid,minute:44,score:[1,1]},(out,how)=>{ans=[out,how]});const k=last();assert.equal(k.t,'kick');assert.equal($('#penGame'),null,'the game\'s own penalty game is not opened');
+    assert.equal(k.mode,'kick','his side\'s penalty is his kick');assert.equal(k.taker.name,run(`fullName(me().players.find(p=>p.id===${fw.pid}))`));assert.equal(k.taker.no,fw.number,'the number he wears on the pitch');assert.equal(k.taker.pid,String(fw.pid));
+    assert.equal(k.taker.shot,run(`Math.round(penShootSkill(me().players.find(p=>p.id===${fw.pid})))`));assert.equal(k.keeper.name,run(`fullName(club(${JSON.stringify(oppId)}).players.find(p=>p.id===${opp.players[0].pid}))`));assert.equal(k.keeper.no,opp.players[0].number);
+    assert.equal(k.keeper.keep,run(`Math.round(penKeepSkill(club(${JSON.stringify(oppId)}).players.find(p=>p.id===${opp.players[0].pid})))`));assert.equal(k.kits.kit,T[0].kit);assert.equal(k.kits.oppKit,T[1].kit);assert.equal(k.kits.gkKit,T[1].gkKit,'in the colours the match is played in');
+    assert.deepEqual([k.clubs.taker.name,k.clubs.taker.goals,k.clubs.keeper.name,k.clubs.keeper.goals],[T[0].short,1,T[1].short,1],'the match\'s score');assert.equal(k.minute,44);assert.equal(k.party,false,'the squad\'s celebration is the match\'s own');
+    assert.equal(ans,null,'the match waits');say({t:'shown',id:k.id});say({t:'result',id:k.id,out:'goal',how:'goal',auto:false});assert.equal(ans,null);say({t:'done',id:k.id,out:'goal',how:'goal'});
+    assert.deepEqual(ans,['goal','goal']);assert.equal(M().penMine,1,'a penalty he scored with his own hand is counted');assert.equal(M().ev.length,n0,'the frame writes nothing itself');assert.deepEqual([M().gh,M().ga],sc0);
+    // against him: his keeper's dive, and the man in goal is whoever the match says stands there
+    ans=null;g.cb.onPenalty({team:1,pid:opp.players[9].pid,gk:mine.players[4].pid,minute:44,score:[1,1]},(out,how)=>{ans=[out,how]});say({t:'ready'});const k2=last();assert.equal(k2.mode,'keep');assert.equal(k2.kits.kit,T[1].kit);assert.equal(k2.kits.gkKit,T[0].gkKit);
+    assert.equal(k2.keeper.name,run(`fullName(me().players.find(p=>p.id===${mine.players[4].pid}))`),'an outfield man who took the gloves');assert.equal(k2.keeper.keep,40);assert.equal(k2.clubs.taker.name,T[1].short);
+    say({t:'shown',id:k2.id});say({t:'result',id:k2.id,out:'miss',how:'save',auto:false});say({t:'done',id:k2.id,out:'miss',how:'save'});assert.deepEqual(ans,['miss','save']);assert.equal(M().penSaved,1);
+    ans=null;g.cb.onPenalty({team:1,pid:opp.players[9].pid,gk:mine.players[0].pid,minute:44,score:[1,1]},(out,how)=>{ans=[out,how]});say({t:'ready'});const k3=last();say({t:'shown',id:k3.id});say({t:'result',id:k3.id,out:'miss',how:'save',auto:true});say({t:'done',id:k3.id});
+    assert.deepEqual(ans,['miss','save']);assert.equal(M().penSaved,1,'a dive the clock made for him is not his save');
+    // the stand answered the kick when it happened: the match does not say it a second time
+    { const heard=run(`(()=>{const M=JSON.parse(JSON.stringify(Bstate().live.M)),goal=CROWD.goal,calls=[];CROWD.goal=()=>{calls.push('goal')};try{BselfPkHeard=true;BselfEvent(M,{type:'goal',team:0,pid:${fw.pid},pen:true,m:44},null);BselfEvent(M,{type:'goal',team:0,pid:${fw.pid},pen:true,m:44},null)}finally{CROWD.goal=goal}return calls.length})()`);assert.equal(heard,1,'once, for the penalty that was not taken there') }
+    // a frame that gives up before the kick is on the screen: the game's own penalty game takes it
+    ans=null;g.cb.onPenalty({team:0,pid:fw.pid,gk:opp.players[0].pid,minute:44,score:[1,1]},(out,how)=>{ans=[out,how]});say({t:'ready'});assert.equal($('#penGame'),null);say({t:'fail',why:'the film did not load'});assert.ok($('#penGame'),'the filmed game of a watched match is up instead');assert.equal(ans,null);
+    await until(()=>w.eval('!!(PG&&PG.stage&&PG.fire)'),'the stage');w.eval("window.rnd0=Math.random;Math.random=()=>.99;PG.fire(2.6,1.2);Math.random=window.rnd0");await until(()=>ans,'the answer');assert.equal(ans[0],'goal');assert.equal($('#penGame'),null);assert.equal(M().penMine,2);
+    w.__pkNet=undefined;w.__pkInfo=null;w.eval('BPK.info=null;BPK.bad=0;BPK.badAt=0') }
+  // ---- where no release of Penalty Hero is staged (this tree, a build without it): the game's own penalty game (the filmed
+  //      one a watched match opens) takes every such penalty, as it did before
+  { const n0=M().ev.length,sc=()=>[M().gh,M().ga];const sc0=sc();let ans=null;
+    g.cb.onPenalty({team:0,pid:fw.pid,gk:opp.players[0].pid,minute:44,score:[1,1]},(out,how)=>{ans=[out,how]});
+    assert.ok($('#penGame'),'the penalty game is up');assert.match($('#penGame .pg-title').textContent,/^פנדל ל.+!$/,'his own side\'s penalty');assert.match($('#penGame').textContent,new RegExp(run(`fullName(me().players.find(p=>p.id===${fw.pid}))`)),'with the man the match sent to the spot');
+    assert.match(fs.readFileSync(path.join(root,'beginner.html'),'utf8'),/body\.bself-on \.pg\{z-index:13100\}/,'and it lies over the match');
+    await until(()=>w.eval('!!(PG&&PG.stage&&PG.fire)'),'the stage');assert.equal(ans,null,'the match waits');w.eval("window.rnd0=Math.random;Math.random=()=>.99;PG.fire(2.6,1.2);Math.random=window.rnd0");await until(()=>ans,'the answer');
+    assert.equal(ans[0],'goal');assert.equal($('#penGame'),null,'the penalty game is gone');assert.equal(M().ev.length,n0,'the penalty game writes nothing itself');assert.deepEqual(sc(),sc0);
+    // against him: his keeper's dive
+    ans=null;g.cb.onPenalty({team:1,pid:opp.players[9].pid,gk:mine.players[0].pid,minute:44,score:[1,1]},(out,how)=>{ans=[out,how]});assert.ok($('#penGame'));assert.doesNotMatch($('#penGame .pg-title').textContent,/!$/);assert.match($('#penGame').textContent,/אתה בשער/);
+    await until(()=>w.eval('!!(PG&&PG.stage&&PG.auto)'),'the keeper\'s stage');w.eval('PG.auto()');await until(()=>ans,'the answer to their kick',20000);assert.ok(['goal','miss'].includes(ans[0]));if(ans[0]==='miss')assert.ok(['save','post','off'].includes(ans[1]));assert.equal($('#penGame'),null);assert.equal(M().ev.length,n0);
+    // a man the match names and the career does not know is not a reason to hang
+    ans=null;g.cb.onPenalty({team:0,pid:-5,gk:null,minute:44,score:[1,1]},(out,how)=>{ans=[out,how]});assert.ok(ans&&['goal','miss'].includes(ans[0]),'an answer at once');assert.equal($('#penGame'),null) }
   for(let k=2;k<=45;k++)g.cb.onEvent({type:'minute',minute:k,m:k},S([2,2],[1,1],[30+k,22],[1,0],[70+k*2,50+k]));g.cb.onEvent({type:'half',m:45,score:[1,1]});
   m=M();assert.equal(m.m,45);assert.equal(run('Bstate().live.half'),true);assert.ok(m.poss[run('G.me')]>m.poss[oppId]&&Math.abs(m.poss[run('G.me')]+m.poss[oppId]-45)<.01,'possession, a minute at a time');assert.equal(m.done,false);
   assert.equal(run('JSON.parse(localStorage.getItem(BK)).G.beginner.live.M.m'),45,'the match is in the save at the break');
@@ -78,6 +119,7 @@ async function main(){
   assert.ok(run(`me().players.find(p=>p.id===${fw.pid}).fit`)<=100);quiet();
   // ---- left in the middle: the engine plays the rest and he watches
   w.eval('Bprematch()');$('.bdialog [data-action="play-self"]').click();await wait(30);assert.equal(games.length,2);const g2=games[1];assert.equal(g2.cfg.half,120,'the length he chose last time');assert.equal(g2.cfg.level,undefined);
+  assert.equal(typeof g2.cb.onPenalty,'function');
   for(let k=1;k<=30;k++)g2.cb.onEvent({type:'minute',minute:k,m:k},S([1,0],[0,0],[k,k],[0,0],[k,k]));g2.cb.onQuit();await wait(30);
   assert.equal(g2.disposed,true);assert.equal(run('Bstate().live.self'),false);assert.equal(run('Bstate().live.M.m'),30,'from the minute he left it');assert.equal(run('document.body.dataset.btab'),'live','the broadcast took over');
   w.eval('BstopBroadcast();for(let i=0;i<200&&Bstate().live;i++)Btick(true)');assert.equal(run('!!Bstate().live'),false);assert.equal(run('Bstate().round'),r0+2,'and the match ends as any match');quiet();
@@ -85,7 +127,9 @@ async function main(){
   w.__playFactory=null;w.eval('Bprematch()');$('.bdialog [data-action="play-self"]').click();await wait(120);
   assert.equal(run('Bstate().live.self'),false);assert.equal(run('document.body.dataset.btab'),'live');assert.match($('.bdialog')?$('.bdialog').textContent:'',/המשחק לא נטען/);quiet();w.eval('BstopBroadcast();for(let i=0;i<200&&Bstate().live;i++)Btick(true)');quiet();
   // ---- a match that is already running is not offered again, nor is the daily challenge
+  // ---- with the penalty game switched off in the settings, a penalty stays on the pitch
+  w.__playFactory=(host,cfg,cb)=>{const x={cfg,cb,dispose(){x.disposed=true}};games.push(x);return x};w.eval('G.penGame=false;Bprematch()');$('.bdialog [data-action="play-self"]').click();await wait(30);{const g3=games[games.length-1];assert.equal(g3.cb.onPenalty,undefined,'nothing to ask');g3.cb.onQuit();await wait(30);w.eval('delete G.penGame;BstopBroadcast();for(let i=0;i<200&&Bstate().live;i++)Btick(true)');quiet()}
   w.__playFactory=(host,cfg,cb)=>{const x={cfg,cb,dispose(){x.disposed=true}};games.push(x);return x};w.eval('Bplay()');assert.equal(w.eval('BselfButtonHTML()'),'','not while a match is on');w.eval('BstopBroadcast();for(let i=0;i<200&&Bstate().live;i++)Btick(true)');quiet();
-  console.log('beginner play: the way in, the two elevens handed over, goals, saves, corners and possession written into the match, cards, a sending-off and penalties as the engine tells them, the whistle and the table, a match left in the middle, a game that does not load passed; errors',errors);
+  console.log('beginner play: the way in, the two elevens handed over, goals, saves, corners and possession written into the match, cards, a sending-off and penalties as the engine tells them, a penalty taken in Penalty Hero 2 (a stand-in for its frame) and in the game\'s own penalty game where that could not take it, the whistle and the table, a match left in the middle, a game that does not load passed; errors',errors);
 }
 main().catch(e=>{console.error(e);process.exit(1)}).finally(()=>w.close());

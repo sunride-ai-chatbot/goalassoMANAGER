@@ -547,3 +547,28 @@ body.bduel-on{overflow:hidden}
 .beginner .bduel p.bduel-rec,.bduel-rec{font-size:14px;color:#aebccd}
 .bduel-res .bbtn{margin-top:10px}
 @media(max-width:380px){.bduel-clubs{grid-template-columns:1fr 1fr}.bduel-club{grid-template-columns:36px 1fr;padding:8px}.bduel-club .ahex{width:36px;height:42px}.bduel-club b{font-size:14px}}
+
+/* ---- a penalty of a played match, in Penalty Hero 2: its page in a frame over the match (pk.js) ----
+   The frame is there, unseen, from the whistle (it reads its modules behind the word "פנדל"), and is shown when the kick
+   is asked for and the page has answered. On an upright phone the match is turned on its side, and so are these two. */
+.bpk,.bpk-wait{position:fixed;inset:0;width:100%;height:100%;border:0;margin:0;background:#0b1016}
+.bpk{z-index:13150;opacity:0;pointer-events:none;color-scheme:dark}.bpk.live.up{opacity:1;pointer-events:auto}
+.bpk-wait{z-index:13140;display:grid;place-items:center;color:#f4efe2;font:700 17px/1.4 Heebo,Arial,sans-serif;text-align:center;padding:24px;box-sizing:border-box}.bpk-wait[hidden]{display:none}
+.bpk-wait p{margin:0;animation:bpkWait 1.4s ease-in-out infinite alternate}@keyframes bpkWait{from{opacity:.55}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){.bpk-wait p{animation:none}}
+.bpk.rot,.bpk-wait.rot{inset:auto;top:0;left:0;transform-origin:0 0}
+
+/* ---- the same penalty in the game's own penalty game, where Penalty Hero could not take it (play.js, BselfPenalty) ---- */
+body.bself-on .pg{z-index:13100}
+/* On a phone held sideways (the played match is a landscape game) the penalty game keeps its upright stage — the filmed taker
+   and the camera are made for that shape — and puts its words either side of the stage instead of above and below it. */
+@media (orientation:landscape) and (max-height:560px){
+  body.bself-on .pg{flex-direction:row;align-items:stretch}
+  body.bself-on .pg-top{flex:1 1 0;min-width:0;display:flex;flex-direction:column;justify-content:center;padding:12px calc(14px + env(safe-area-inset-right,0px)) 12px 14px;border-bottom:0;border-inline-end:1px solid rgba(233,196,106,.25)}
+  body.bself-on .pg-title{font-size:30px;line-height:1.05}
+  body.bself-on .pg-stage{flex:none;width:min(54vw,calc(100vh*.86));width:min(54vw,calc(100dvh*.86))}
+  body.bself-on .pg-bot{flex:1 1 0;min-width:0;min-height:0;grid-template-columns:minmax(0,1fr);align-content:center;justify-items:center;gap:10px;border-top:0;border-inline-start:1px solid rgba(233,196,106,.22);padding:12px 14px 12px calc(14px + env(safe-area-inset-left,0px))}
+  body.bself-on .pg-who{flex-direction:column;text-align:center}
+  body.bself-on .pg-who b{font-size:21px;white-space:normal;overflow:visible}
+  body.bself-on .pg-who small{white-space:normal;overflow:visible}
+}

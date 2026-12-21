@@ -46,10 +46,10 @@ function BselfEvent(M,e,S){const mine=me(),opp=club(M.h===mine.id?M.a:M.h),cOf=t
   if(e.type==='goal'){const pen=!!e.pen,c=cOf(e.team),p=pl(c,e.pid),spot=pen?{x:94,y:34}:BselfSpot(e,e.team),as=pen?null:pl(c,e.asst);if(c.id===M.h)M.gh++;else M.ga++;M.m=Math.max(M.m,Math.min(90,e.m));
     const ev={m:M.m,t:pen&&p?'pen':'goal',team:c.id,pid:p?p.id:null,name:p?fullName(p):'שער עצמי',x:spot.x,y:spot.y,xg:pen?.76:xgOf(spot.x,spot.y),path:[[+clamp(spot.x-14,20,104).toFixed(1),+clamp(spot.y+(spot.y>34?-9:9),2,66).toFixed(1)],[spot.x,spot.y]],played:true};
     if(!p)ev.own=true;else{const s=pstat(M,c.id,p.id);s.sh++;s.sot++;s.g++;s.xg+=ev.xg;if(as){ev.asst=as.id;ev.asstName=fullName(as);pstat(M,c.id,as.id).a++}}
-    M.ev.push(ev);M.mo={m:M.m,team:c.id};try{CROWD.goal(e.team===0)}catch(err){}try{buzz('goal')}catch(err){}Bwrite();return}
+    M.ev.push(ev);M.mo={m:M.m,team:c.id};if(!(pen&&BselfHeard())){try{CROWD.goal(e.team===0)}catch(err){}try{buzz('goal')}catch(err){}}Bwrite();return}
   /* a penalty that was not scored, in the engine's word for it */
   if(e.type==='shot'&&e.pen){const c=cOf(e.team),p=pl(c,e.pid);if(!p)return;const how=e.sub==='save'?'save':'off',ev={m:Math.max(M.m,Math.min(90,e.m)),t:'penmiss',team:c.id,pid:p.id,name:fullName(p),x:94,y:34,xg:.76,path:[[82,34],[94,34]],how,played:true};
-    const s=pstat(M,c.id,p.id);s.sh++;s.xg+=.76;if(how==='save'){s.sot++;const o=cOf(1-e.team),gk=pl(o,e.gk);if(gk){ev.gk=gk.id;ev.gkName=fullName(gk);pstat(M,o.id,gk.id).sv++}}M.ev.push(ev);try{CROWD.chance()}catch(err){}Bwrite();return}
+    const s=pstat(M,c.id,p.id);s.sh++;s.xg+=.76;if(how==='save'){s.sot++;const o=cOf(1-e.team),gk=pl(o,e.gk);if(gk){ev.gk=gk.id;ev.gkName=fullName(gk);pstat(M,o.id,gk.id).sv++}}M.ev.push(ev);if(!BselfHeard()){try{CROWD.chance()}catch(err){}}Bwrite();return}
   /* cards. A yellow is counted on his entry of the eleven; a red (the second yellow too, which the engine tells as a red alone)
      takes him out of it and suspends him for the next match, as a watched match's red does */
   if(e.type==='card'){const c=cOf(e.team),p=pl(c,e.pid);if(!p)return;const x=(M.xi[c.id]||[]).find(q=>q.pid===p.id);M.m=Math.max(M.m,Math.min(90,e.m));
@@ -65,17 +65,47 @@ function BselfEvent(M,e,S){const mine=me(),opp=club(M.h===mine.id?M.a:M.h),cOf=t
   if(e.type==='corner'){M.ev.push({m:Math.max(M.m,Math.min(90,e.m)),t:'corner',team:cOf(e.team).id,quiet:true});return}
   if(e.type==='half'){M.m=Math.max(M.m,45);Bstate().live.half=true;Bwrite();try{SFX.whistle()}catch(err){}return}
   if(e.type==='full'){try{SFX.whistleEnd()}catch(err){}}}
-function BselfClose(){const g=Bself;Bself=null;document.body.classList.remove('bself-on');try{g&&g.dispose()}catch(e){}try{CROWD.end()}catch(e){}}
+function BselfClose(){const g=Bself;Bself=null;document.body.classList.remove('bself-on');try{BpkClose()}catch(e){}try{if(BselfPen){BselfPen=false;penClose()}}catch(e){}try{g&&g.dispose()}catch(e){}try{CROWD.end()}catch(e){}}
+/* A penalty of a played match is taken in Penalty Hero 2 (the owner asked for it; pk.js opens it in a frame over the match):
+   his kick when the penalty is his side's, his keeper's dive when it is against him. The match stands still and is told how
+   it ended; what is written into M comes afterwards from the match's own events, as for any goal or shot.
+   Penalty Hero is not part of this repository, so there is a second way: where no release of it is staged beside the page,
+   or its frame does not answer, the kick is taken in the game's own penalty game — the filmed one that a watched match opens
+   (that one ends the stadium's sound when it closes, so the match's crowd is started again). And where that cannot run either,
+   by the dice. G.penGame===false in the settings leaves the penalty on the pitch, as every penalty was before.
+   The men are the men of the pitch: the colours and the numbers the match was played in (Bself._teams), the skills the
+   penalty game always used (penShootSkill, penKeepSkill — the same two formulas Penalty Hero's own catalogue was built with),
+   and whoever stands in goal now, which after a red card may be an outfield man. */
+let BselfPen=false,BselfPkHeard=false;
+/* a kick taken in Penalty Hero was cheered or groaned at there, when it happened: the match does not say it a second time */
+const BselfHeard=()=>{const h=BselfPkHeard;BselfPkHeard=false;return h};
+function BselfFace(p){try{const f=playerVisual(p);if(!f)return '';const src=facePackCache.get(f.pack)?.[playerVisualId(p)];if(!src)loadFacePack(f.pack);return src||''}catch(e){return ''}}
+function BselfKits(team){const T=Bself&&Bself._teams;if(!T)return null;const a=T[team],d=T[1-team];let trim=a.trim;if(colDist(a.kit,trim)<60)trim=colDist(a.kit,'#10151d')>120?'#10151d':'#f2f2f2';return {kit:a.kit,trim,oppKit:d.kit,gkKit:d.gkKit||'#f2b233'}}
+function BselfPkReq(M,info){const T=Bself&&Bself._teams,kits=BselfKits(info.team);if(!kits)return null;const a=T[info.team],d=T[1-info.team],mine=me(),opp=club(M.h===mine.id?M.a:M.h),cOf=t=>t===0?mine:opp;
+  const tk=a.players.find(p=>p.pid===info.pid),gk=d.players.find(p=>p.pid===info.gk)||d.players.find(p=>p.slot==='GK'),tp=tk&&cOf(info.team).players.find(p=>p.id===tk.pid),gp=gk?cOf(1-info.team).players.find(p=>p.id===gk.pid):null;if(!tp)return null;
+  const sc=info.score||[0,0];
+  return {mode:info.team===0?'kick':'keep',minute:M.m,pressure:M.m>=85,party:false,
+    taker:{name:fullName(tp),no:tk.number||tp.no||9,shot:Math.round(penShootSkill(tp)),pid:String(tp.id),face:BselfFace(tp)},
+    keeper:{name:gp?fullName(gp):'השוער',no:gk&&gk.number||1,keep:Math.round(penKeepSkill(gp))},kits,
+    clubs:{taker:{name:a.short,c1:a.kit,c2:kits.trim,goals:sc[info.team]|0},keeper:{name:d.short,c1:d.kit,c2:d.trim,goals:sc[1-info.team]|0}}}}
+function BselfPenalty(M,info,done){const mine=me(),opp=club(M.h===mine.id?M.a:M.h),c=info.team===0?mine:opp,taker=c&&c.players.find(p=>p.id===info.pid),auto=()=>done(Math.random()<.76?'goal':'miss','save');
+  if(!taker)return auto();M.m=Math.max(M.m,Math.min(90,info.minute||M.m));
+  const own=()=>{if(typeof penMatchKick!=='function')return auto();BselfPen=true;
+    try{penMatchKick(M,c,taker,(out,how)=>{if(!BselfPen)return;BselfPen=false;try{CROWD.kickoff(M.att||12000)}catch(e){}done(out,how)})}catch(e){console.warn('play penalty',e);BselfPen=false;try{penClose()}catch(e2){}auto()}};
+  let req=null;try{req=BselfPkReq(M,info)}catch(e){console.warn('play penalty',e)}
+  if(!req||!BpkKick(req,res=>{if(!res)return own();if(!res.auto){if(info.team===0&&res.out==='goal')M.penMine=(M.penMine||0)+1;if(info.team===1&&res.how==='save')M.penSaved=(M.penSaved||0)+1}BselfPkHeard=!!res.heard;done(res.out,res.how);BselfPkHeard=false}))own()}
 /* the whistle: the match is the career's again */
 function BselfDone(M){BselfClose();const b=Bstate();if(!b.live||b.live.M!==M)return;M.m=90;M.done=true;delete M._pl;b.live.self=false;b.played=(b.played||0)+1;Bwrite();Btick()}
 /* left in the middle: the engine plays what is left, and he watches it */
 function BselfWatch(M){BselfClose();const b=Bstate();if(!b.live||b.live.M!==M)return;delete M._pl;b.live.self=false;b.live.paused=false;Bwrite();BbroadcastView();window.scrollTo?.(0,0)}
 async function BselfOpen(){const b=Bstate(),live=b&&b.live;if(!live||Bself)return;const M=live.M;let make=window.__playFactory||null;
   if(!make){try{const id=document.querySelector('meta[name="goalasso-build"]')?.content||'';make=(await import('./assets/play/game.js'+(id?'?v='+id:''))).createGame}catch(e){console.warn('play',e);live.self=false;Bwrite();BbroadcastView();Bdialog(`<h2>המשחק לא נטען</h2><p>לא הצלחתי לפתוח את המגרש. המשחק ממשיך בצפייה רגילה.</p>${Bbutton('הבנתי','data-bclose')}`);return}}
-  if(Bstate().live!==live)return;const cfg=BselfConfig(M);document.querySelector('.bdialog')?.remove();document.body.classList.add('bself-on');
+  if(Bstate().live!==live)return;const cfg=BselfConfig(M),away=G.penGame!==false&&!window.__noPlayPen;document.querySelector('.bdialog')?.remove();document.body.classList.add('bself-on');
   Bself=make(document.body,cfg,{onEvent:(e,S)=>{try{BselfEvent(M,e,S)}catch(err){console.warn('play event',err)}},
     onStart:o=>{b.playLen=o.half;delete b.playLevel;Bwrite();try{CROWD.kickoff(M.att||12000)}catch(e){}try{SFX.whistle()}catch(e){}},
-    onFull:()=>BselfDone(M),onQuit:()=>BselfWatch(M),onCancel:()=>BselfWatch(M)});Bself._teams=cfg.teams}
+    onFull:()=>BselfDone(M),onQuit:()=>BselfWatch(M),onCancel:()=>BselfWatch(M),
+    onPenaltySoon:()=>{try{BpkSoon()}catch(e){}},
+    onPenalty:away?(info,done)=>BselfPenalty(M,info,done):undefined});Bself._teams=cfg.teams;if(away)BpkWarm()}
 /* the button beside the whistle in the window before a match: "משחק חי", the owner's name for it. It was a card of its own above
    the two buttons; he asked for the whistle made smaller and this put next to it. A daily challenge and a career's match that
    is already running are watched. */

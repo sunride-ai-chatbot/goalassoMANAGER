@@ -18,7 +18,8 @@ const BASE_X={GK:-49.5,DF:-33,MF:-13,FW:8};
 
 /* cfg = {teams:[{name,players:[{pid,slot,name,short,number,at:[6],fit}],k}], human:0|-1 (the first hand: team 0), human2:true (a second hand: team 1), assist, assist2, half:seconds of real play in one half, seed}
    at = the game's own six attributes: an outfield player's pace, shooting, passing, dribbling, defending, strength; a goalkeeper's
-   reflexes, handling, positioning, kicking, speed, strength. k scales a team's legs and touch (1 = as rated). */
+   reflexes, handling, positioning, kicking, speed, strength. k scales a team's legs and touch (1 = as rated).
+   penAsk:true — a penalty in a match with a hand in it is played somewhere else: the event `penask` {team,pid,gk}, then penAnswer(out,how). */
 export function createSim(cfg){
   const R=rng(cfg.seed==null?(Math.random()*1e9)|0:cfg.seed),gauss=()=>(R()+R()+R()+R()-2)*.87;
   const S={t:0,clock:0,half:1,phase:'dead',score:[0,0],ctrl:-1,players:[],dead:null,prot:null,shot:null,goalT:0,
@@ -192,7 +193,7 @@ export function createSim(cfg){
       const tk=D.taker;S.phase='play';b.owner=tk;b.last=tk;b.lastTeam=tk.team;b.kicker=null;b.assist=null;tk.rs=D.type;tk.fk=D.type==='fk'?{ind:!!D.ind,shoot:!!D.shoot}:null;tk.think=.45+R()*.4;tk.got=S.t;if(tk.gk){tk.hold=.7;tk.feet=true}
       S.prot={team:D.team,until:S.t+(D.type==='fk'?4.5:D.type==='pen'?60:2.4),r:KEEP[D.type],x:D.x,y:D.y};if(S.wall)S.wall.until=S.t+5.5;
       if(D.type!=='kickoff')for(const p of S.players)if(p.team!==D.team&&!p.wall&&!p.spot){const c=clearOf(p.x,p.y,D.x,D.y,S.prot.r);if(c){p.x=c[0];p.y=c[1]}}   /* (whoever did not get out in time; seldom, since they had the whole stoppage to walk) */
-      if(D.type==='pen'){S.pen={team:D.team,taker:tk,gk:S.players.find(q=>q.team!==D.team&&q.gk)||null,x:D.x,y:D.y,t:0,at:.9+R()*.7,idle:0,taken:false,go:null,aim:[0,.2],side:0};b.owner=null;b.x=D.x;b.y=D.y;tk.rs=null}S.dead=null}}
+      if(D.type==='pen'){S.pen={team:D.team,taker:tk,gk:S.players.find(q=>q.team!==D.team&&q.gk)||null,x:D.x,y:D.y,t:0,at:.9+R()*.7,idle:0,taken:false,go:null,aim:[0,.2],side:0};b.owner=null;b.x=D.x;b.y=D.y;tk.rs=null;if(cfg.penAsk&&(HD[0].on||HD[1].on)){S.pen.ask=true;emit('penask',{team:D.team,pid:tk.pid,gk:S.pen.gk?S.pen.gk.pid:null})}}S.dead=null}}
   /* until the ball is in play again the other side keeps its distance: its men walk out of the circle (they used to be put on its edge) */
   /* the nearest place to (x,y) that is r from (cx,cy) and on the pitch: straight out where that is grass, otherwise round the
      circle until it is (a corner's circle is three quarters off the pitch) */
@@ -449,6 +450,7 @@ export function createSim(cfg){
       gk.diveSet=true;gk.react=side===0?.12:Math.max(0,.01+R()*.2-(gk.ref-60)*.001);gk.diveY=side===0?yh*.25:side===right?yh+gauss()*.3:side*(1.7+R()*1.1);gk.diveZ=Math.max(0,zh);P.guess=side}}
   function penStep(dt){const P=S.pen,tk=P.taker,ht=HD[P.team],hk=HD[1-P.team],mine=ht.on,input=IN[P.team],gx=goalX(P.team);P.t+=dt;
     for(const p of S.players){if(p===tk)continue;p.manual=false;if(p.spot){p.tx=p.spot[0];p.ty=p.spot[1];p.run=hyp(p.tx-p.x,p.ty-p.y)>6}else{p.tx=p.x;p.ty=p.y}movePlayer(p,dt)}
+    if(P.ask){tk.manual=true;tk.mvx=tk.mvy=0;tk.run=false;movePlayer(tk,dt);b.px=b.x=P.x;b.py=b.y=P.y;b.pz=b.z=0;b.vx=b.vy=b.vz=0;return}   /* (it is being taken somewhere else: penAnswer) */
     if(mine){const a=input.pen||{y:clamp(input.my||0,-1,1),z:0};if(!P.go)P.aim=[clamp(a.y,-1,1),clamp(a.z||0,0,1)]}
     if(hk.on){const ik=IN[1-P.team],a=ik.pen||{y:clamp(ik.my||0,-1,1),z:0};P.side=Math.abs(a.y)>.3?Math.sign(a.y):0}   /* (the other side's hand, if it has one, says where its keeper goes) */
     if(!P.go){if(mine){P.idle=isQuiet(input)?P.idle+dt:0;if(input.shoot!=null&&P.t>.35)P.go={ay:P.aim[0]*(GY-.25-(ht.A?.3:0)),zt:.25+P.aim[1]*2,pw:clamp(input.shoot,.2,1),hand:true,t:0};else if(P.idle>=3.2||P.t>=9)P.go=aiPen()}   /* (a penalty nobody takes is taken for him, with the numbers the computer would have drawn for itself) */
@@ -459,6 +461,18 @@ export function createSim(cfg){
       else{const v=Math.min(4.6,1.2+g.t*8);tk.mvx=dx/d*v;tk.mvy=dy/d*v;if(d<v*.17+.06)wind(tk,'shot',g.pw,()=>ang,()=>penFire(P,g),.16)}}
     movePlayer(tk,dt);
     if(!P.taken){b.px=b.x=P.x;b.py=b.y=P.y;b.pz=b.z=0;b.vx=b.vy=b.vz=0}}
+  /* A penalty that is played somewhere else (cfg.penAsk: the career opens its own penalty game for it). The match says
+     `penask` when the men are in their places and stands still; penAnswer(out,how) is how the kick ended — 'goal', or a miss
+     that was a 'save', the 'post' or 'off' — and what follows is the match's own: the goal and its kick-off, the ball in the
+     keeper's hands, a goal kick. Only a match with a hand in it asks. */
+  function penAnswer(out,how){const P=S.pen;if(!P||!P.ask||P.taken)return false;const team=P.team,tk=P.taker,gk=P.gk&&S.players.indexOf(P.gk)>=0?P.gk:null,gx=goalX(team),d=Math.sign(gx)||1;
+    S.pen=null;S.prot=null;S.shot=null;for(const q of S.players)q.spot=null;tk.rs=null;tk.manual=false;tk.wind=null;S.stat.shots[team]++;
+    b.owner=null;b.kind=null;b.passTo=null;b.off=null;b.vx=b.vy=b.vz=0;b.z=b.pz=0;b.last=tk;b.lastTeam=team;b.kicker=tk;b.assist=null;
+    if(out==='goal'){S.stat.sot[team]++;S.score[team]++;b.x=b.px=gx+d*1.1;b.y=b.py=(R()<.5?-1:1)*(.8+R()*2.2);
+      emit('goal',{team,pid:tk.pid,asst:null,og:null,pen:true,fk:false,score:[...S.score],y:b.y,fx:P.x,fy:P.y});tk.celeb=1;S.phase='goal';S.goalT=0;S.kickoffTeam=1-team;return true}
+    if(how==='save'&&gk){S.stat.sot[team]++;S.stat.saves[gk.team]++;emit('shot',{sub:'save',team,pid:tk.pid,gk:gk.pid,gkTeam:gk.team,fx:P.x,fy:P.y,pen:true,fk:false});
+      b.x=b.px=gk.x;b.y=b.py=gk.y;own(gk);gk.hold=1+R()*.7;return true}
+    emit('shot',{sub:how==='post'?'post':'off',team,pid:tk.pid,fx:P.x,fy:P.y,pen:true,fk:false});setDead('gk',1-team,d*(HX-5.5),0);return true}
   let thinkT=0;
   const isQuiet=input=>hyp(input.mx||0,input.my||0)<.16&&!input.pass&&!input.lob&&input.shoot==null&&!input.tackle&&!input.sw&&!input.sprint&&!input.busy;
   /* input is the first hand's and input2 the second's, each as its own player sees the pitch: he attacks to his right. The
@@ -500,7 +514,7 @@ export function createSim(cfg){
     const lim=S.half===1?2700:5400;if(S.clock>=lim&&b.kind!=='shot'){S.clock=lim;if(S.adv){const F=S.adv;S.adv=null;if(F.card)S.owed.push({p:F.by,kind:F.card})}for(const c of S.owed)book(c.p,c.kind);S.owed.length=0;dismiss();if(S.half===1){S.phase='half';emit('half',{score:[...S.score]})}else{S.phase='full';emit('full',{score:[...S.score]})}}}
   function secondHalf(){if(S.phase!=='half')return;S.half=2;setDead('kickoff',1-firstKick)}
   const firstKick=cfg.kickoff===1?1:0;setDead('kickoff',firstKick);
-  return {S,cfg,step,secondHalf,setTeam,drain(){const e=S.ev;S.ev=[];return e},
+  return {S,cfg,step,secondHalf,setTeam,penAnswer,drain(){const e=S.ev;S.ev=[];return e},
     /* who a pass would find now, with the stick where it is: null when the coach's man has no ball or nobody is that way */
     /* for tests and tools: a restart as the laws would award it, a foul as the referee would see it */
     award(type,team,x,y,more){setDead(type,team,x,y,more)},

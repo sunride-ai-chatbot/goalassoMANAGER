@@ -40,6 +40,13 @@ jobs:
         run: |
           npm test
           npm run build
+      - name: Check out Penalty Hero 2 for the penalty of a played match
+        uses: actions/checkout@v4
+        with:
+          repository: sunride-ai-chatbot/penalty-hero
+          ref: 9447dd3473a34e7f23ba15391fe2994aeff9b8db
+          path: _penalty-hero-2
+          persist-credentials: false
       - run: |
           mkdir -p _site
           cp ligat-haal-manager.html _site/index.html
@@ -49,6 +56,8 @@ jobs:
           cp -R assets _site/assets
       - name: Install standalone Penalty Hero at its existing URL
         run: node scripts/stage-penalty-hero.mjs _penalty-hero/dist _site
+      - name: Stage one kick of Penalty Hero 2 beside its host page
+        run: node scripts/stage-penalty-kick.mjs _penalty-hero-2 _site
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
